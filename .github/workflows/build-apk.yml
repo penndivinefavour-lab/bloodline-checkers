@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Bundle web assets into Android assets/www
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp index.html style.css app.js engine.js features.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
+          cp -r icons vendor android/app/src/main/assets/www/
+
+      - name: Generate release signing keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore android/app/release.keystore \
+            -alias bloodline \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass bloodline2026 -keypass bloodline2026 \
+            -dname "CN=Bloodline Checkers, O=Bloodline, C=NG"
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: bloodline2026
+          KEY_ALIAS: bloodline
+          KEY_PASSWORD: bloodline2026
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk BloodlineCheckers.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BloodlineCheckers-APK
+          path: BloodlineCheckers.apk
+          retention-days: 90
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0
+          name: Bloodline Checkers v3.0.0
+          body: "Signed Android APK + Web/PWA release of Bloodline Checkers v3.0.0."
+          files: BloodlineCheckers.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
