@@ -1196,16 +1196,54 @@
   });
   $('updateLaterBtn').addEventListener('click', () => { $('updateModal').hidden = true; });
 
+  // Reusable non-blocking in-game confirmation modal
+  let confirmAction = null;
+  function openConfirm(opts) {
+    const o = opts || {};
+    $('confirmIcon').textContent = o.icon || '⚑';
+    $('confirmTitle').textContent = o.title || 'Are you sure?';
+    $('confirmBody').textContent = o.body || '';
+    const okBtn = $('confirmOkBtn');
+    okBtn.textContent = o.okLabel || 'Confirm';
+    okBtn.className = (o.danger === false ? 'btn-primary' : 'btn-danger') + ' sm';
+    confirmAction = typeof o.onConfirm === 'function' ? o.onConfirm : null;
+    $('confirmModal').hidden = false;
+  }
+  function closeConfirm() {
+    $('confirmModal').hidden = true;
+    confirmAction = null;
+  }
+  $('confirmCancelBtn').addEventListener('click', closeConfirm);
+  $('confirmOkBtn').addEventListener('click', () => {
+    const fn = confirmAction;
+    closeConfirm();
+    if (fn) fn();
+  });
+
   // Game actions
-  $('gameBackBtn').addEventListener('click', () => {
-    if (mode === 'online' && netState.connected && !winner && !window.confirm('Leave this online match? Your opponent will win by forfeit.')) return;
+  function leaveGameView() {
     if (mode === 'online' && netState.connected && !winner) {
       clearDisconnectGrace(false);
       net.send({ type: 'player_left', reason: 'left', seq: history.length });
       declareWinner(mySide === RED ? IVORY : RED, 'resign', false);
       net.leave();
     }
-    stopTimer(); showView(mode === 'campaign' ? 'levels' : (mode === 'puzzle' || mode === 'lesson' ? 'training' : (mode === 'online' ? 'online' : 'home')));
+    stopTimer();
+    showView(mode === 'campaign' ? 'levels' : (mode === 'puzzle' || mode === 'lesson' ? 'training' : (mode === 'online' ? 'online' : 'home')));
+  }
+  $('gameBackBtn').addEventListener('click', () => {
+    if (mode === 'online' && netState.connected && !winner) {
+      openConfirm({
+        icon: '⇄',
+        title: 'Leave Online Match?',
+        body: 'Your opponent will win this match by forfeit.',
+        okLabel: 'Leave & Forfeit',
+        danger: true,
+        onConfirm: leaveGameView,
+      });
+      return;
+    }
+    leaveGameView();
   });
   $('undoBtn').addEventListener('click', () => {
     if (!undoStack.length || busy || winner) return;
@@ -1222,10 +1260,20 @@
   });
   $('flipBtn').addEventListener('click', () => { flipped = !flipped; buildBoardDOM(); rebuildPieces(); renderGame(); });
   $('resignBtn').addEventListener('click', () => {
-    if (winner || busy) return; if (!window.confirm('Forfeit this match?')) return;
-    const s = mode === 'online' ? mySide : (mode === 'local' ? turn : RED);
-    if (mode === 'online') net.send({ type: 'resign', side: s });
-    declareWinner(E.opponent(s), 'resign', true);
+    if (winner || busy) return;
+    openConfirm({
+      icon: '⚑',
+      title: 'Forfeit Match?',
+      body: 'Are you sure you want to forfeit this match?',
+      okLabel: 'Forfeit',
+      danger: true,
+      onConfirm: () => {
+        if (winner || busy) return;
+        const s = mode === 'online' ? mySide : (mode === 'local' ? turn : RED);
+        if (mode === 'online') net.send({ type: 'resign', side: s });
+        declareWinner(E.opponent(s), 'resign', true);
+      },
+    });
   });
   $('newBtn').addEventListener('click', () => { if (mode === 'lesson') startLesson(lessonIdx); else if (mode === 'puzzle') startPuzzle(puzzleIdx); else if (mode === 'online') handleRematch(); else resetBoardState(); });
   $('abilityShieldBtn').addEventListener('click', () => { activeAbility = activeAbility === 'shield' ? null : 'shield'; renderGame(); });
@@ -1272,7 +1320,24 @@
   $('openRulesBtn').addEventListener('click', () => { $('rulesModal').hidden = false; });
   $('closeRulesBtn').addEventListener('click', () => { $('rulesModal').hidden = true; });
   $('closeRulesFootBtn').addEventListener('click', () => { $('rulesModal').hidden = true; });
-  $('resetStatsBtn').addEventListener('click', () => { if (window.confirm('Reset all stats, stars, and unlocked skins?')) { localStorage.removeItem('bloodline-profile-v5'); localStorage.removeItem('bloodline-replays-v5'); profile = F.loadProfile(); applyAppearance(); syncCurrency(); renderSettings(); showToast('Reset complete.'); } });
+  $('resetStatsBtn').addEventListener('click', () => {
+    openConfirm({
+      icon: '⚠',
+      title: 'Reset All Progress?',
+      body: 'This will clear your stats, stars, replays, and unlocked skins.',
+      okLabel: 'Reset Everything',
+      danger: true,
+      onConfirm: () => {
+        localStorage.removeItem('bloodline-profile-v5');
+        localStorage.removeItem('bloodline-replays-v5');
+        profile = F.loadProfile();
+        applyAppearance();
+        syncCurrency();
+        renderSettings();
+        showToast('Reset complete.');
+      },
+    });
+  });
   $('tourSkipBtn').addEventListener('click', () => { profile.tourDone = true; F.saveProfile(profile); $('tourModal').hidden = true; });
   $('tourNextBtn').addEventListener('click', () => { if (tourIdx >= TOUR.length - 1) { profile.tourDone = true; F.saveProfile(profile); $('tourModal').hidden = true; } else { tourIdx++; showTour(); snd.select(); } });
 
@@ -1286,6 +1351,7 @@
     if (openModals.length) {
       const top = openModals[openModals.length - 1];
       if (top.id === 'winnerModal') winnerDismissed = true;
+      if (top.id === 'confirmModal') { closeConfirm(); return 'handled'; }
       top.hidden = true;
       return 'handled';
     }
