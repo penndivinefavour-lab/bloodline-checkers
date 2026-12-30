@@ -1,12 +1,14 @@
-/* Bloodline Checkers v4.0.1 — Offline Service Worker (PWA)
-   Network-first for HTML/JS/CSS so updates never mismatch cached versions! */
-const CACHE_NAME = 'bloodline-checkers-v4.0.1';
+/* Bloodline Checkers v5.0.0 — Offline Service Worker (PWA) */
+const CACHE_NAME = 'bloodline-checkers-v5.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
   './engine.js',
+  './puzzles.js',
   './features.js',
+  './hero3d.js',
+  './supabase.js',
   './worker.js',
   './online.js',
   './app.js',
@@ -33,19 +35,11 @@ const CORE_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(CORE_ASSETS)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {
@@ -59,23 +53,16 @@ self.addEventListener('fetch', (event) => {
   if (isCode) {
     event.respondWith(
       fetch(req)
-        .then((res) => {
-          if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res.clone()));
-          return res;
-        })
+        .then((res) => { if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res.clone())); return res; })
         .catch(() => caches.match(req).then((m) => m || caches.match('./index.html')))
     );
     return;
   }
 
-  // Cache-first for heavy art & font files
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
-        if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res.clone()));
-        return res;
-      });
-    })
+    caches.match(req).then((cached) => cached || fetch(req).then((res) => {
+      if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res.clone()));
+      return res;
+    }))
   );
 });

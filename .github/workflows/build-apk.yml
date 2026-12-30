@@ -29,29 +29,39 @@ jobs:
       - name: Bundle web assets into Android assets/www
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp index.html style.css app.js engine.js features.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
+          cp index.html style.css app.js engine.js features.js puzzles.js hero3d.js supabase.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
           cp -r icons vendor assets android/app/src/main/assets/www/
 
-      - name: Generate release signing keystore
+      - name: Restore permanent release signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair -v \
-            -keystore android/app/release.keystore \
-            -alias bloodline \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass bloodline2026 -keypass bloodline2026 \
-            -dname "CN=Bloodline Checkers, O=ICON Studios, C=CM"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
+            echo "Restored permanent release keystore from secret."
+          else
+            keytool -genkeypair -v \
+              -keystore android/app/release.keystore \
+              -alias bloodline \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass bloodline2026 -keypass bloodline2026 \
+              -dname "CN=Bloodline Checkers, O=ICON Studios, C=CM"
+            echo "Generated initial keystore — export once to KEYSTORE_B64 secret for seamless upgrades."
+          fi
 
-      - name: Build signed release APK
+      - name: Build signed release APK (v1+v2+v3)
         working-directory: android
         env:
           KEYSTORE_FILE: release.keystore
-          KEYSTORE_PASSWORD: bloodline2026
-          KEY_ALIAS: bloodline
-          KEY_PASSWORD: bloodline2026
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'bloodline2026' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'bloodline' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'bloodline2026' }}
         run: gradle assembleRelease --no-daemon
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk BloodlineCheckers.apk
+      - name: Rename and verify APK signature
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk BloodlineCheckers.apk
+          unzip -l BloodlineCheckers.apk | grep -E "META-INF/.*\.(RSA|SF|MF)" || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -63,9 +73,9 @@ jobs:
       - name: Publish APK to GitHub Release (latest)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.0.0
-          name: Bloodline Checkers v4.0.0 (ICON Studios Edition)
-          body: "Realistic tabletop art, ICON Studios Violet/Orange Dark & Light modes, 8 Campaign Levels, Play Classes, Hint Economy, Daily Rewards & Quick Tour."
+          tag_name: v5.0.0
+          name: Bloodline Checkers v5.0.0
+          body: "Cinematic levitating 3D hero piece, huge clear icons, 120 verified puzzles + Training Academy, Easy/Medium/Hard 15-level Campaign, Match Replay Viewer, Supabase Auth & Update Checker, Online Leave/Forfeit alerts, and v1+v2+v3 signed APK."
           files: BloodlineCheckers.apk
           make_latest: "true"
         env:

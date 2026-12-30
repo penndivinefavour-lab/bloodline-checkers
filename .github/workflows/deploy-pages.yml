@@ -25,7 +25,7 @@ jobs:
       - name: Stage static web files
         run: |
           mkdir -p _site
-          cp index.html style.css app.js engine.js features.js online.js worker.js manifest.json sw.js _site/
+          cp index.html style.css app.js engine.js features.js puzzles.js hero3d.js supabase.js online.js worker.js manifest.json sw.js _site/
           cp -r icons vendor assets _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

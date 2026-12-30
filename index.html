@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#07060A" id="metaThemeColor">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Bloodline">
-  <meta name="description" content="Bloodline Checkers by ICON Studios — Realistic tabletop English Draughts with Campaign Levels, Blood Moon powers, Blitz clock, Daily Puzzles, and free peer-to-peer online multiplayer.">
-  <title>Bloodline Checkers — by ICON Studios</title>
+  <meta name="apple-mobile-web-app-title" content="Bloodline Checkers">
+  <meta name="description" content="Bloodline Checkers — cinematic tabletop checkers with levitating 3D hero piece, 120 verified puzzles, Training Academy, Easy/Medium/Hard levels, Replay Viewer, and free online P2P multiplayer.">
+  <title>Bloodline Checkers</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -17,131 +17,208 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- ==================== SHARED TOP BAR (hidden during active match) ==================== -->
+    <!-- ==================== TOP BAR ==================== -->
     <header id="topBar" class="top-bar">
-      <button id="topBrandBtn" class="top-brand" type="button" aria-label="Home">
-        <img src="assets/icon_mark_master.svg" alt="ICON Studios" class="icon-mark">
-        <span class="top-brand-text">
-          <strong>BLOODLINE</strong>
+      <button id="topBrandBtn" class="brand-btn" type="button" aria-label="Bloodline Checkers Home">
+        <img src="assets/icon_mark_master.svg" alt="ICON Studios" class="brand-mark">
+        <span class="brand-text">
+          <strong>BLOODLINE CHECKERS</strong>
           <small>by ICON Studios</small>
         </span>
       </button>
 
-      <div class="top-currencies">
-        <button id="coinsBtn" class="currency-pill" type="button" title="Daily Rewards & Hint Shop">
-          <span class="cur-icon">🪙</span><span id="coinsChip">120</span>
+      <div class="top-actions">
+        <button id="coinsBtn" class="pill-btn" type="button" title="Rewards & Hint Shop">
+          🪙 <span id="coinsChip">120</span>
         </button>
-        <button id="hintsPillBtn" class="currency-pill violet" type="button" title="Hint Tokens (tap to buy or claim)">
-          <span class="cur-icon">💡</span><span id="hintsChip">3</span>
+        <button id="hintsPillBtn" class="pill-btn violet" type="button" title="Hint Tokens">
+          💡 <span id="hintsChip">3</span>
         </button>
-        <button id="quickModeBtn" class="icon-circle-btn" type="button" title="Switch Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
+        <button id="quickModeBtn" class="round-btn" type="button" aria-label="Toggle Dark or Light Mode">
           <span id="modeIcon">☀</span>
         </button>
       </div>
     </header>
 
-    <!-- ==================== VIEW: HOME ==================== -->
+    <!-- ==================== VIEW: HOME (CINEMATIC HUB) ==================== -->
     <section id="view-home" class="view active" aria-label="Home">
-      <div class="hero-backdrop" aria-hidden="true"></div>
-      <div class="hero-content">
-        <div class="hero-brand-lockup">
-          <img src="assets/icon_mark_master.svg" alt="ICON Studios" class="hero-logo">
-          <span class="studio-pill">ICON STUDIOS EDITION · v4.0</span>
+      <div class="cine-stage">
+        <div class="cine-glow" aria-hidden="true"></div>
+        <!-- Live Supabase Announcement Banner -->
+        <button id="announceBanner" class="announce-banner" type="button" hidden>
+          <span class="ab-tag">LIVE</span>
+          <span id="announceText">Weekend Tournament</span>
+          <span class="ab-arr">→</span>
+        </button>
+
+        <!-- Giant Levitating 3D-Shaded Checkers Piece -->
+        <div class="hero-canvas-wrap">
+          <canvas id="heroCanvas" aria-label="Levitating Bloodline checker piece"></canvas>
         </div>
 
-        <h1 class="hero-title">BLOODLINE<br><span>CHECKERS</span></h1>
-        <p class="hero-sub">Real tabletop strategy. Play live with friends via room code, conquer 8 rising bosses, or solve daily puzzles.</p>
-
-        <div class="hero-stats-row">
-          <div class="hero-stat"><span class="hs-val" id="homeElo">1000</span><span class="hs-lbl">Rating</span></div>
-          <div class="hero-stat"><span class="hs-val" id="homeStars">0/24</span><span class="hs-lbl">Stars</span></div>
-          <div class="hero-stat"><span class="hs-val" id="homeStreak">0</span><span class="hs-lbl">Streak</span></div>
+        <div class="hero-caption">
+          <span class="hero-elo-chip">ELO <strong id="homeElo">1000</strong></span>
+          <span class="hero-sep">·</span>
+          <span class="hero-elo-chip">★ <strong id="homeStars">0/45</strong></span>
+          <button id="homeAuthBtn" class="hero-auth-chip" type="button">Sign in</button>
         </div>
+      </div>
 
-        <!-- Play Classes Selector -->
-        <div class="section-label">Choose Play Class</div>
-        <div id="classStrip" class="class-strip" role="group" aria-label="Play Class"></div>
+      <!-- 2 BIG Hero Cards (Mobile Chess UI inspired!) -->
+      <div class="big-pair">
+        <button id="homeOnlineBtn" class="hero-big-card primary" type="button">
+          <svg class="hero-svg" viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="gBoard" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#FFE0B5"/><stop offset="100%" stop-color="#FF5E00"/>
+              </linearGradient>
+            </defs>
+            <rect x="8" y="14" width="48" height="36" rx="8" fill="rgba(255,255,255,0.16)" stroke="url(#gBoard)" stroke-width="3"/>
+            <rect x="14" y="20" width="12" height="12" rx="2" fill="#FFF"/>
+            <rect x="38" y="20" width="12" height="12" rx="2" fill="#FFF"/>
+            <rect x="26" y="32" width="12" height="12" rx="2" fill="#FFF"/>
+            <circle cx="20" cy="38" r="5" fill="#FF5E00"/>
+            <circle cx="44" cy="38" r="5" fill="#C696FF"/>
+          </svg>
+          <strong>Play Online</strong>
+          <small>Room code · Free P2P</small>
+        </button>
 
-        <!-- Primary Action Stack -->
-        <div class="hero-actions">
-          <button id="homePrimaryBtn" class="btn-primary btn-lg" type="button">
-            <span id="homePrimaryLabel">⇄ Play Online</span>
-          </button>
-          <div class="hero-actions-row">
-            <button id="homeQuickAiBtn" class="btn-secondary" type="button">♟ vs AI</button>
-            <button id="homeLocalBtn" class="btn-secondary" type="button">👥 2 Players</button>
-          </div>
-          <div class="hero-actions-row">
-            <button id="homeDailyBtn" class="btn-ghost" type="button">
-              🎁 Daily Reward <span id="dailyDot" class="badge-dot" hidden></span>
-            </button>
-            <a id="homeApkBtn" class="btn-apk" href="/apk" download="BloodlineCheckers.apk">
-              ⤓ Get Android APK
-            </a>
-          </div>
-        </div>
+        <button id="homePlayBtn" class="hero-big-card secondary" type="button">
+          <svg class="hero-svg" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="34" r="21" fill="#7B2FF7" stroke="#E7C8FF" stroke-width="3"/>
+            <circle cx="32" cy="34" r="14" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="2"/>
+            <path d="M21 40 L19 25 L27 32 L32 21 L37 32 L45 25 L43 40 Z" fill="#FFE29E"/>
+          </svg>
+          <strong>Play Match</strong>
+          <small id="homePlaySub">vs AI · Local 2P</small>
+        </button>
+      </div>
+
+      <!-- 4 Big Clean Quick Tiles -->
+      <div class="quick-4">
+        <button id="tileTrainingBtn" class="qtile" type="button">
+          <span class="qt-ico">🎓</span>
+          <strong>Training</strong>
+        </button>
+        <button id="tileLevelsBtn" class="qtile" type="button">
+          <span class="qt-ico">★</span>
+          <strong>Levels</strong>
+        </button>
+        <button id="tileReplayBtn" class="qtile" type="button">
+          <span class="qt-ico">▶</span>
+          <strong>Replays</strong>
+        </button>
+        <button id="tileRankBtn" class="qtile" type="button">
+          <span class="qt-ico">🏆</span>
+          <strong>Rank</strong>
+        </button>
+      </div>
+
+      <!-- Horizontal Play Class Dock (CoD MW Loadout strip inspired!) -->
+      <div class="loadout-label">PLAY CLASS</div>
+      <div id="classStrip" class="loadout-strip" role="group" aria-label="Play Class"></div>
+
+      <!-- Bottom Quick Row: Daily Reward + Direct APK Link -->
+      <div class="home-foot-row">
+        <button id="homeDailyBtn" class="btn-outline" type="button">
+          🎁 Daily Reward <span id="dailyDot" class="badge-dot" hidden></span>
+        </button>
+        <a id="homeApkBtn" class="btn-apk" href="/apk" download="BloodlineCheckers.apk">
+          ⤓ Get Android APK
+        </a>
       </div>
     </section>
 
-    <!-- ==================== VIEW: LEVELS (CAMPAIGN) ==================== -->
-    <section id="view-levels" class="view" aria-label="Campaign Levels">
-      <div class="view-header">
+    <!-- ==================== VIEW: LEVELS (EASY / MEDIUM / HARD) ==================== -->
+    <section id="view-levels" class="view" aria-label="Levels">
+      <div class="view-head">
         <div>
-          <h2>Campaign Levels</h2>
-          <p class="view-sub">Beat each boss to earn stars, coins, hints &amp; unlock new boards.</p>
+          <h2>Levels</h2>
+          <p class="view-sub">Pick Easy, Medium, or Hard — earn stars, coins &amp; hint tokens.</p>
         </div>
-        <div class="star-total-pill">★ <span id="levelsStarCount">0</span>/24</div>
+        <span class="star-pill">★ <strong id="levelsStarCount">0</strong>/45</span>
       </div>
-      <div class="progress-track"><div id="levelsProgressFill" class="progress-fill" style="width:0%"></div></div>
+
+      <div id="levelTierTabs" class="big-tabs" role="tablist">
+        <button type="button" data-tier="easy" class="active">Easy</button>
+        <button type="button" data-tier="medium">Medium</button>
+        <button type="button" data-tier="hard">Hard</button>
+      </div>
+
       <div id="levelsGrid" class="levels-grid"></div>
+
+      <div class="card compact-card">
+        <button id="quickLocalBtn" class="btn-outline wide" type="button">👥 Pass &amp; Play (2 Players on this device)</button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: TRAINING ACADEMY (LESSONS + 120 PUZZLES) ==================== -->
+    <section id="view-training" class="view" aria-label="Training Academy">
+      <div class="view-head">
+        <div>
+          <h2>Training</h2>
+          <p class="view-sub">6 guided lessons + 120 verified puzzles to master checkers.</p>
+        </div>
+        <span class="star-pill">🧩 <strong id="puzzleSolvedCount">0</strong>/120</span>
+      </div>
+
+      <div id="trainingTabs" class="big-tabs" role="tablist">
+        <button type="button" data-tab="lessons" class="active">Lessons (6)</button>
+        <button type="button" data-tab="easy">Easy (40)</button>
+        <button type="button" data-tab="medium">Medium (40)</button>
+        <button type="button" data-tab="hard">Hard (40)</button>
+      </div>
+
+      <div id="dailyPuzzleCard" class="card daily-banner"></div>
+      <div id="trainingGrid" class="training-grid"></div>
     </section>
 
     <!-- ==================== VIEW: ONLINE ARENA ==================== -->
-    <section id="view-online" class="view" aria-label="Online Multiplayer">
-      <div class="view-header">
+    <section id="view-online" class="view" aria-label="Online Arena">
+      <div class="view-head">
         <div>
           <h2>Online Arena</h2>
-          <p class="view-sub">Free peer-to-peer rooms. Share a 6-character code or link to play instantly.</p>
+          <p class="view-sub">Share a 6-character code or link. Free P2P — instant forfeit detection.</p>
         </div>
       </div>
 
-      <div class="card online-card">
+      <div class="card">
         <div class="field-row">
-          <label for="playerNameInput">Your Name</label>
-          <input id="playerNameInput" type="text" maxlength="18" placeholder="Player" autocomplete="nickname">
+          <label for="playerNameInput">Name</label>
+          <input id="playerNameInput" type="text" maxlength="18" placeholder="Your name">
         </div>
-
         <div class="field-row">
           <label>Class</label>
-          <div id="onlineClassSwitch" class="segmented sm"></div>
+          <div id="onlineClassSwitch" class="big-tabs sm"></div>
         </div>
 
         <div id="onlineStatusRow" class="online-status idle">
           <span class="conn-dot"></span>
-          <span id="onlineStatusText">Create a room or join with a friend’s code.</span>
+          <span id="onlineStatusText">Create a room or enter a friend’s code.</span>
           <span id="onlinePing" class="ping-badge" hidden></span>
         </div>
 
         <div id="onlineLobby">
-          <button id="createRoomBtn" class="btn-primary wide" type="button">＋ Create Online Room</button>
-          <div class="divider"><span>or join a friend</span></div>
+          <button id="createRoomBtn" class="btn-primary btn-lg wide" type="button">＋ Create Online Room</button>
+          <div class="divider"><span>or join with code</span></div>
           <div class="join-row">
-            <input id="roomCodeInput" type="text" maxlength="120" placeholder="Enter 6-char code or paste link" autocomplete="off" spellcheck="false">
+            <input id="roomCodeInput" type="text" maxlength="120" placeholder="Code or invite link" autocomplete="off" spellcheck="false">
             <button id="joinRoomBtn" class="btn-secondary" type="button">Join</button>
           </div>
         </div>
 
         <div id="onlineRoomBox" hidden>
-          <div class="room-code-card">
-            <span class="room-code-label">Share Room Code</span>
-            <div class="room-code-value">
+          <div class="room-code-box">
+            <small>SHARE ROOM CODE</small>
+            <div class="room-code-row">
               <strong id="roomCodeDisplay">------</strong>
-              <button id="copyCodeBtn" class="mini-btn" type="button">Copy</button>
+              <button id="copyCodeBtn" class="btn-outline sm" type="button">Copy</button>
             </div>
           </div>
-          <div class="invite-row">
+          <div class="join-row">
             <input id="inviteLinkInput" type="text" readonly aria-label="Invite link">
-            <button id="copyLinkBtn" class="btn-secondary sm" type="button">Copy Link</button>
+            <button id="copyLinkBtn" class="btn-secondary sm" type="button">Link</button>
           </div>
           <div class="btn-row">
             <button id="shareLinkBtn" class="btn-secondary sm" type="button" hidden>Share</button>
@@ -150,106 +227,141 @@
             <button id="leaveRoomBtn" class="btn-danger sm" type="button">Leave</button>
           </div>
           <div id="rematchPrompt" class="rematch-prompt" hidden>
-            <span>Opponent requested a rematch! (Colors swap)</span>
+            <span>Opponent wants a rematch! (Colors swap)</span>
             <div class="btn-row">
               <button id="acceptRematchBtn" class="btn-primary sm" type="button">Accept</button>
-              <button id="declineRematchBtn" class="btn-secondary sm" type="button">Decline</button>
+              <button id="declineRematchBtn" class="btn-outline sm" type="button">Decline</button>
             </div>
           </div>
         </div>
-
         <p id="onlineError" class="inline-error" hidden></p>
       </div>
 
       <div id="webApkPromo" class="card promo-card">
         <div>
-          <strong>Play Offline on Android</strong>
-          <p class="view-sub">Install the APK for offline Campaign Levels, Puzzles &amp; 2-Player mode.</p>
+          <strong>Get the Android App</strong>
+          <p class="view-sub">Offline Levels, 120 Puzzles &amp; Online multiplayer in one APK.</p>
         </div>
-        <a class="btn-apk sm" href="/apk" download="BloodlineCheckers.apk">⤓ Download APK</a>
+        <a class="btn-apk sm" href="/apk" download="BloodlineCheckers.apk">⤓ APK</a>
       </div>
     </section>
 
-    <!-- ==================== VIEW: PUZZLES ==================== -->
-    <section id="view-puzzles" class="view" aria-label="Tactical Puzzles">
-      <div class="view-header">
+    <!-- ==================== VIEW: MATCH REPLAYS ==================== -->
+    <section id="view-replay" class="view" aria-label="Match Replays">
+      <div class="view-head">
         <div>
-          <h2>Tactical Puzzles</h2>
-          <p class="view-sub">Verified multi-jumps, promotions &amp; endgame traps. Earn coins on every solve.</p>
+          <h2>Match Replays</h2>
+          <p class="view-sub">Step through your last 10 finished games move by move.</p>
         </div>
-        <div class="star-total-pill">🧩 <span id="puzzleSolvedCount">0</span>/8</div>
       </div>
-      <div id="dailyPuzzleCard" class="card daily-puzzle-card"></div>
-      <div id="puzzleListGrid" class="puzzle-list-grid"></div>
+
+      <div id="replayPlayerCard" class="card" hidden>
+        <div class="replay-head">
+          <strong id="replayTitle">Replay</strong>
+          <span id="replayCounter">0 / 0</span>
+        </div>
+        <div class="replay-board-wrap">
+          <div id="replayBoard" class="mini-board" aria-label="Replay board"></div>
+        </div>
+        <div class="replay-controls">
+          <button id="repStart" class="btn-outline sm" type="button">|◄</button>
+          <button id="repPrev" class="btn-outline sm" type="button">◄</button>
+          <button id="repPlay" class="btn-primary sm" type="button">▶ Play</button>
+          <button id="repNext" class="btn-outline sm" type="button">►</button>
+          <button id="repEnd" class="btn-outline sm" type="button">►|</button>
+        </div>
+        <p id="replayMoveLabel" class="replay-move-lbl">Start position</p>
+      </div>
+
+      <div id="replayList" class="replay-list"></div>
     </section>
 
-    <!-- ==================== VIEW: SETTINGS & PROFILE ==================== -->
-    <section id="view-settings" class="view" aria-label="Settings and Profile">
-      <div class="view-header">
+    <!-- ==================== VIEW: RANK / LEADERBOARD ==================== -->
+    <section id="view-rank" class="view" aria-label="Leaderboard and Rank">
+      <div class="view-head">
         <div>
-          <h2>Settings &amp; Profile</h2>
-          <p class="view-sub">Customize appearance, realistic board skins, audio &amp; progress.</p>
+          <h2>Leaderboard</h2>
+          <p class="view-sub" id="rankPlayerCount">Sign in to join global rankings &amp; track players.</p>
+        </div>
+        <button id="rankSignInBtn" class="btn-primary sm" type="button">Sign in</button>
+      </div>
+
+      <div class="card my-rank-card">
+        <div>
+          <small>YOUR RATING</small>
+          <strong id="rankMyElo">1000 ELO</strong>
+        </div>
+        <div class="rank-mini-stats">
+          <span><strong id="rankMyW">0</strong> W</span>
+          <span><strong id="rankMyL">0</strong> L</span>
+          <span><strong id="rankMyP">0</strong> 🧩</span>
         </div>
       </div>
 
-      <!-- Appearance: Dark vs Light Mode -->
+      <div id="leaderboardList" class="leaderboard-list"></div>
+    </section>
+
+    <!-- ==================== VIEW: SETTINGS (SHOWCASE + SUPABASE) ==================== -->
+    <section id="view-settings" class="view" aria-label="Settings">
+      <div class="view-head">
+        <div>
+          <h2>Settings</h2>
+          <p class="view-sub">Appearance, skins, cloud sign-in, audio &amp; updates.</p>
+        </div>
+      </div>
+
+      <!-- Dark / Light Mode -->
       <div class="card">
-        <div class="card-title">Appearance Mode</div>
-        <div class="segmented" id="uiModeSwitch" role="group" aria-label="UI Mode">
+        <div class="card-label">Appearance</div>
+        <div id="uiModeSwitch" class="big-tabs">
           <button type="button" data-uimode="dark" class="active">☾ Dark Mode</button>
           <button type="button" data-uimode="light">☀ Light Mode</button>
         </div>
-        <p class="card-note">High-contrast tuned separately for dark rooms &amp; bright daylight.</p>
       </div>
 
-      <!-- Board Skins -->
+      <!-- Showcase Preview of Selected Skin & Pieces -->
       <div class="card">
-        <div class="card-title">Board Surface <span class="muted" id="settingsStarsHint">0 ★ earned</span></div>
+        <div class="card-label">Board &amp; Pieces <span id="settingsStarsHint" class="muted">0 ★</span></div>
         <div id="skinPicker" class="skin-grid"></div>
-      </div>
-
-      <!-- Piece Styles -->
-      <div class="card">
-        <div class="card-title">Piece Material</div>
+        <div class="divider"><span>piece material</span></div>
         <div id="piecePicker" class="skin-grid"></div>
       </div>
 
-      <!-- Audio & Gameplay -->
+      <!-- Account / Supabase Cloud Sign-In & Sync -->
       <div class="card">
-        <div class="card-title">Audio &amp; Controls</div>
+        <div class="card-label">Account &amp; Cloud Updates</div>
+        <div id="accountSummary" class="account-summary">
+          <strong id="accountNameLabel">Guest Player</strong>
+          <small id="accountEmailLabel">Sign in to sync stats &amp; receive updates on Web and APK.</small>
+        </div>
+        <div class="btn-row">
+          <button id="openAuthBtn" class="btn-primary sm" type="button">Sign in / Account</button>
+          <button id="checkUpdateBtn" class="btn-outline sm" type="button">Check Updates</button>
+        </div>
+      </div>
+
+      <!-- Audio & Controls -->
+      <div class="card">
+        <div class="card-label">Audio &amp; Controls</div>
         <div class="toggle-list">
           <label class="toggle-row"><span>Sound Effects</span><input type="checkbox" id="toggleSound" checked></label>
-          <label class="toggle-row"><span>Ambient Background Music</span><input type="checkbox" id="toggleMusic"></label>
+          <label class="toggle-row"><span>Ambient Music</span><input type="checkbox" id="toggleMusic"></label>
           <label class="toggle-row"><span>Vibration Haptics</span><input type="checkbox" id="toggleHaptics" checked></label>
           <label class="toggle-row"><span>Evaluation Bar</span><input type="checkbox" id="toggleEvalBar" checked></label>
         </div>
       </div>
 
-      <!-- Profile Stats -->
-      <div class="card">
-        <div class="card-title">Your Stats</div>
-        <div class="stats-grid">
-          <div class="stat-box"><span class="sl">Rating</span><strong id="pElo">1000</strong></div>
-          <div class="stat-box"><span class="sl">Record</span><strong id="pRecord">0-0-0</strong></div>
-          <div class="stat-box"><span class="sl">Streak</span><strong id="pStreak">0</strong></div>
-          <div class="stat-box"><span class="sl">Best</span><strong id="pBest">0</strong></div>
-          <div class="stat-box"><span class="sl">Captures</span><strong id="pCaptures">0</strong></div>
-          <div class="stat-box"><span class="sl">Puzzles</span><strong id="pPuzzles">0/8</strong></div>
-        </div>
-      </div>
-
       <!-- Achievements -->
       <div class="card">
-        <div class="card-title">Achievements <span class="muted" id="achCount">0/12</span></div>
+        <div class="card-label">Achievements <span id="achCount" class="muted">0/12</span></div>
         <div id="achGrid" class="ach-grid"></div>
       </div>
 
-      <!-- Utilities -->
       <div class="card">
         <div class="btn-row">
-          <button id="replayTourBtn" class="btn-secondary sm" type="button">✦ Replay Tour</button>
-          <button id="openRulesBtn" class="btn-secondary sm" type="button">? Game Rules</button>
-          <button id="installBtn" class="btn-primary sm" type="button" hidden>⤓ Install PWA</button>
+          <button id="replayTourBtn" class="btn-outline sm" type="button">✦ Quick Tour</button>
+          <button id="openRulesBtn" class="btn-outline sm" type="button">? Rules</button>
+          <button id="installBtn" class="btn-primary sm" type="button" hidden>⤓ Install</button>
         </div>
         <div class="btn-row">
           <button id="resetStatsBtn" class="btn-danger sm" type="button">Reset Progress</button>
@@ -258,65 +370,58 @@
     </section>
 
     <!-- ==================== VIEW: ACTIVE GAME MATCH ==================== -->
-    <section id="view-game" class="view view-game" aria-label="Game Board">
-      <div class="game-topbar">
-        <button id="gameBackBtn" class="icon-circle-btn" type="button" aria-label="Back to menu">←</button>
-        <div class="game-match-info">
-          <strong id="gameModeTitle">Classic · vs AI</strong>
+    <section id="view-game" class="view view-game" aria-label="Game">
+      <div class="game-top">
+        <button id="gameBackBtn" class="round-btn" type="button" aria-label="Back">←</button>
+        <div class="game-title-wrap">
+          <strong id="gameModeTitle">Easy 1</strong>
           <span id="statusText">Your turn</span>
         </div>
-        <span id="turnTimer" class="turn-timer" hidden>0:45</span>
-        <span id="forcedBadge" class="forced-badge" hidden>Jump!</span>
-        <button id="gameCoinsBtn" class="currency-pill compact" type="button" title="Hint Shop">
-          💡 <span id="gameHintsChip">3</span>
-        </button>
+        <span id="turnTimer" class="timer-pill" hidden>0:45</span>
+        <span id="forcedBadge" class="forced-pill" hidden>Jump!</span>
       </div>
 
-      <!-- Opponent Strip -->
-      <div class="player-strip" id="oppStrip">
-        <span class="avatar-dot" id="oppAvatar">♟</span>
-        <div class="ps-info">
-          <strong id="oppNameText">Opponent</strong>
+      <div class="player-strip">
+        <span class="p-avatar" id="oppAvatar">♟</span>
+        <div class="p-meta">
+          <strong id="oppNameText">AI</strong>
           <span id="oppCapturedTray" class="mini-tray"></span>
         </div>
-        <span id="oppTurnInd" class="turn-ind"></span>
+        <span id="oppTurnInd" class="turn-dot"></span>
       </div>
 
-      <!-- Eval Bar -->
       <div id="evalWrap" class="eval-wrap">
         <div class="eval-bar"><div id="evalRedFill" class="eval-fill" style="width:50%"></div></div>
         <span id="evalLabel" class="eval-label">Even</span>
       </div>
 
-      <!-- Blood Moon Ability Bar -->
       <div id="bloodBar" class="blood-bar" hidden>
         <div class="blood-meter">
-          <span class="blood-label">◐ Blood</span>
-          <div id="bloodPips" class="blood-pips"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-          <span id="bloodStatusText" class="blood-hint">Land on altars</span>
+          <span>◐ Blood</span>
+          <div id="bloodPips" class="blood-pips"><i class="pip"></i><i class="pip"></i><i class="pip"></i></div>
+          <small id="bloodStatusText">Altars</small>
         </div>
         <div class="blood-actions">
-          <button id="abilityShieldBtn" class="ability-btn" type="button">🛡 Shield <em>1</em></button>
-          <button id="abilityEclipseBtn" class="ability-btn" type="button">♛ Eclipse <em>3</em></button>
+          <button id="abilityShieldBtn" class="ability-btn" type="button">🛡 1</button>
+          <button id="abilityEclipseBtn" class="ability-btn" type="button">♛ 3</button>
         </div>
       </div>
 
-      <!-- Persistent Result Banner (when modal closed) -->
-      <div id="winnerBanner" class="winner-banner" hidden>
-        <strong id="winnerBannerTitle">Victory!</strong>
-        <span id="winnerBannerSub">Tap to view details</span>
-        <button id="bannerShowBtn" class="btn-secondary sm" type="button">Details</button>
-        <button id="bannerRematchBtn" class="btn-primary sm" type="button">Again</button>
-      </div>
-
-      <!-- Puzzle Objective Strip -->
       <div id="puzzleStrip" class="puzzle-strip" hidden>
-        <strong id="puzzleTitle">Puzzle</strong>
-        <span id="puzzleGoal">Find the best move!</span>
+        <div class="ps-text">
+          <strong id="puzzleTitle">Puzzle</strong>
+          <span id="puzzleGoal">Find the winning move!</span>
+        </div>
         <button id="puzzleNextBtn" class="btn-primary sm" type="button" hidden>Next →</button>
       </div>
 
-      <!-- Realistic Tabletop Board -->
+      <div id="winnerBanner" class="winner-banner" hidden>
+        <strong id="winnerBannerTitle">Victory!</strong>
+        <span id="winnerBannerSub">Details</span>
+        <button id="bannerShowBtn" class="btn-outline sm" type="button">View</button>
+        <button id="bannerRematchBtn" class="btn-primary sm" type="button">Again</button>
+      </div>
+
       <div class="board-stage">
         <div class="board-frame" id="boardFrame">
           <div class="board-wrap">
@@ -325,68 +430,116 @@
             <div class="coords coords-bottom" aria-hidden="true"></div>
           </div>
           <div id="fxLayer" class="fx-layer" aria-hidden="true"></div>
-          <div id="chatPop" class="chat-pop" hidden aria-live="polite"></div>
+          <div id="chatPop" class="chat-pop" hidden></div>
         </div>
       </div>
 
-      <!-- Player Strip -->
-      <div class="player-strip self" id="selfStrip">
-        <span class="avatar-dot self" id="selfAvatar">●</span>
-        <div class="ps-info">
+      <div class="player-strip self">
+        <span class="p-avatar self" id="selfAvatar">●</span>
+        <div class="p-meta">
           <strong id="selfNameText">You</strong>
           <span id="selfCapturedTray" class="mini-tray"></span>
         </div>
-        <span id="selfTurnInd" class="turn-ind"></span>
+        <span id="selfTurnInd" class="turn-dot"></span>
       </div>
 
-      <!-- Clean Bottom Action Dock -->
       <nav class="game-dock" aria-label="Game controls">
         <button id="undoBtn" class="dock-btn" type="button"><span>↩</span><small>Undo</small></button>
         <button id="hintBtn" class="dock-btn accent" type="button"><span>💡</span><small>Hint <em id="dockHintCount">3</em></small></button>
         <button id="flipBtn" class="dock-btn" type="button"><span>⇅</span><small>Flip</small></button>
         <button id="chatToggleBtn" class="dock-btn" type="button" hidden><span>💬</span><small>Chat</small><i id="chatUnread" class="unread-dot" hidden></i></button>
         <button id="newBtn" class="dock-btn" type="button"><span>↻</span><small id="newBtnLbl">New</small></button>
-        <button id="resignBtn" class="dock-btn danger" type="button"><span>⚑</span><small>Resign</small></button>
+        <button id="resignBtn" class="dock-btn danger" type="button"><span>⚑</span><small>Forfeit</small></button>
       </nav>
     </section>
 
-    <!-- ==================== BOTTOM NAVIGATION BAR ==================== -->
-    <nav id="bottomNav" class="bottom-nav" aria-label="Main navigation">
+    <!-- ==================== BOTTOM NAV ==================== -->
+    <nav id="bottomNav" class="bottom-nav" aria-label="Navigation">
       <button type="button" data-view="home" class="active"><span class="ni">⌂</span><small>Home</small></button>
       <button type="button" data-view="levels"><span class="ni">★</span><small>Levels</small></button>
       <button type="button" data-view="online"><span class="ni">⇄</span><small>Online</small></button>
-      <button type="button" data-view="puzzles"><span class="ni">🧩</span><small>Puzzles</small></button>
+      <button type="button" data-view="training"><span class="ni">🎓</span><small>Train</small></button>
       <button type="button" data-view="settings"><span class="ni">⚙</span><small>Settings</small></button>
     </nav>
   </div>
 
-  <!-- ==================== CHAT DRAWER (Online Only) ==================== -->
-  <div id="chatModal" class="modal" hidden>
-    <div class="modal-card chat-card" role="dialog" aria-modal="true" aria-label="Table Chat">
+  <!-- ==================== MODALS ==================== -->
+  <!-- Auth / Supabase Sign-In Modal -->
+  <div id="authModal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Sign in">
       <div class="modal-head">
-        <h3>Table Chat</h3>
-        <button id="closeChatBtn" class="mini-btn" type="button">✕</button>
+        <h3>Account &amp; Cloud Sync</h3>
+        <button id="closeAuthBtn" class="mini-btn" type="button">✕</button>
       </div>
+      <div id="authSignedInBox" hidden>
+        <p class="view-sub">Signed in as <strong id="authUserEmail"></strong></p>
+        <div class="btn-row">
+          <button id="syncNowBtn" class="btn-primary sm" type="button">↻ Sync Now</button>
+          <button id="signOutBtn" class="btn-danger sm" type="button">Sign Out</button>
+        </div>
+      </div>
+      <div id="authFormBox">
+        <div id="authNotConfiguredNote" class="note-box" hidden>
+          <strong>Connect Supabase (2-min setup):</strong>
+          <small>Paste your free Supabase Project URL &amp; public <code>anon</code> key below to enable Google/Email login, live user count, leaderboard &amp; in-app updates.</small>
+          <input id="sbUrlInput" type="url" placeholder="https://xxxx.supabase.co">
+          <input id="sbKeyInput" type="text" placeholder="eyJ... (public anon key)">
+          <button id="sbSaveBtn" class="btn-secondary sm wide" type="button">Save Supabase Keys</button>
+        </div>
+
+        <button id="googleAuthBtn" class="btn-secondary wide" type="button">Continue with Google</button>
+        <div class="divider"><span>or email code</span></div>
+        <div class="join-row">
+          <input id="authEmailInput" type="email" placeholder="you@email.com">
+          <button id="sendOtpBtn" class="btn-primary sm" type="button">Send Code</button>
+        </div>
+        <div id="otpVerifyRow" class="join-row" hidden>
+          <input id="authOtpInput" type="text" maxlength="8" placeholder="6-digit code">
+          <button id="verifyOtpBtn" class="btn-primary sm" type="button">Verify</button>
+        </div>
+        <button id="continueGuestBtn" class="btn-outline wide sm" type="button" style="margin-top:8px">Continue as Guest</button>
+      </div>
+      <p id="authMsg" class="card-note"></p>
+    </div>
+  </div>
+
+  <!-- Remote Update Available Modal -->
+  <div id="updateModal" class="modal" hidden>
+    <div class="modal-card center-card" role="dialog" aria-modal="true" aria-label="Update available">
+      <div class="tour-icon">🚀</div>
+      <h3>Update Available <span id="updateVersion">v5.1.0</span></h3>
+      <p id="updateNotes" class="view-sub">A newer version of Bloodline Checkers is ready.</p>
+      <div class="btn-row">
+        <button id="updateLaterBtn" class="btn-outline sm" type="button">Later</button>
+        <a id="updateDownloadBtn" class="btn-apk sm" href="/apk" download="BloodlineCheckers.apk">Update Now</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat Modal -->
+  <div id="chatModal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Chat">
+      <div class="modal-head"><h3>Table Chat</h3><button id="closeChatBtn" class="mini-btn" type="button">✕</button></div>
       <div id="emoteBar" class="emote-bar"></div>
-      <div id="chatLog" class="chat-log" aria-live="polite"></div>
-      <form id="chatForm" class="chat-form">
-        <input id="chatInput" type="text" maxlength="100" placeholder="Send a message…" autocomplete="off">
+      <div id="chatLog" class="chat-log"></div>
+      <form id="chatForm" class="join-row">
+        <input id="chatInput" type="text" maxlength="100" placeholder="Say something…">
         <button class="btn-primary sm" type="submit">Send</button>
       </form>
     </div>
   </div>
 
-  <!-- ==================== WINNER / DRAW MODAL ==================== -->
+  <!-- Winner / Forfeit / Draw Modal -->
   <div id="winnerModal" class="modal" hidden>
-    <div id="winnerCard" class="modal-card winner-card red-win" role="dialog" aria-modal="true" aria-labelledby="winnerTitle">
+    <div class="modal-card center-card winner-card" role="dialog" aria-modal="true">
       <div id="confettiLayer" class="confetti-layer" aria-hidden="true"></div>
       <div id="winnerEmblem" class="winner-emblem">♛</div>
-      <div id="winnerEyebrow" class="winner-eyebrow">Match Complete</div>
+      <div id="winnerEyebrow" class="winner-eyebrow">Match Over</div>
       <h2 id="winnerTitle">Victory!</h2>
-      <p id="winnerSubtitle" class="winner-subtitle">You claimed the board.</p>
-      <div id="winnerReason" class="winner-reason">All opponent pieces captured</div>
+      <p id="winnerSubtitle" class="view-sub">You claimed the board!</p>
+      <div id="winnerReason" class="winner-reason">All pieces captured</div>
       <div id="winnerStarsRow" class="winner-stars" hidden></div>
-      <div class="rewards-row" id="rewardsRow" hidden>
+      <div id="rewardsRow" class="rewards-row" hidden>
         <span class="reward-pill" id="rewardElo">+18 ELO</span>
         <span class="reward-pill coin" id="rewardCoins">+45 🪙</span>
         <span class="reward-pill hint" id="rewardHints" hidden>+1 💡</span>
@@ -396,67 +549,52 @@
         <div class="stat"><span>You</span><strong id="statRed">0</strong></div>
         <div class="stat"><span>Opp</span><strong id="statIvory">0</strong></div>
       </div>
-      <div id="modalRematchNote" class="modal-rematch-note" hidden></div>
       <div class="btn-row">
         <button id="playAgainBtn" class="btn-primary" type="button">Play Again</button>
-        <button id="viewBoardBtn" class="btn-secondary" type="button">View Board</button>
+        <button id="viewBoardBtn" class="btn-outline" type="button">Board</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== DAILY REWARDS & HINT SHOP MODAL ==================== -->
+  <!-- Rewards & Hint Shop -->
   <div id="rewardsModal" class="modal" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rewardsTitle">
-      <div class="modal-head">
-        <h3 id="rewardsTitle">Rewards &amp; Hint Shop</h3>
-        <button id="closeRewardsBtn" class="mini-btn" type="button">✕</button>
-      </div>
-      <div class="balance-banner">
-        <span>🪙 <strong id="shopCoins">120</strong> Coins</span>
-        <span>💡 <strong id="shopHints">3</strong> Hints</span>
-      </div>
-      <div class="card-title" style="margin-top:12px">7-Day Daily Streak</div>
-      <div id="dailyGrid" class="daily-grid"></div>
-      <button id="claimDailyBtn" class="btn-primary wide" type="button" style="margin-top:10px">Claim Today’s Reward</button>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head"><h3>Daily Rewards &amp; Hints</h3><button id="closeRewardsBtn" class="mini-btn" type="button">✕</button></div>
+      <div class="balance-banner"><span>🪙 <strong id="shopCoins">120</strong></span><span>💡 <strong id="shopHints">3</strong></span></div>
+      <div id="dailyGrid" class="daily-grid" style="margin-top:10px"></div>
+      <button id="claimDailyBtn" class="btn-primary wide" type="button" style="margin-top:10px">Claim Today</button>
       <div class="divider"><span>hint shop</span></div>
       <div class="shop-item">
-        <div>
-          <strong>+1 Hint Token</strong>
-          <small>Reveal the AI’s best tactical move mid-match.</small>
-        </div>
+        <div><strong>+1 Hint Token</strong><small>Shows the best move mid-game</small></div>
         <button id="buyHintBtn" class="btn-secondary sm" type="button">50 🪙</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== QUICK ONBOARDING TOUR ==================== -->
+  <!-- Quick Tour -->
   <div id="tourModal" class="modal" hidden>
-    <div class="modal-card tour-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
-      <div class="tour-step-dots" id="tourDots"></div>
-      <div class="tour-icon" id="tourIcon">◐</div>
-      <h2 id="tourTitle">Welcome to Bloodline Checkers</h2>
-      <p id="tourBody" class="tour-body">Handcrafted tabletop checkers by ICON Studios. Let’s take a 15-second tour.</p>
-      <div class="btn-row">
-        <button id="tourSkipBtn" class="btn-ghost sm" type="button">Skip</button>
+    <div class="modal-card center-card" role="dialog" aria-modal="true">
+      <div id="tourDots" class="tour-dots"></div>
+      <div id="tourIcon" class="tour-icon">◐</div>
+      <h3 id="tourTitle">Welcome to Bloodline Checkers</h3>
+      <p id="tourBody" class="view-sub"></p>
+      <div class="btn-row" style="margin-top:14px">
+        <button id="tourSkipBtn" class="btn-outline sm" type="button">Skip</button>
         <button id="tourNextBtn" class="btn-primary sm" type="button">Next →</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== RULES MODAL ==================== -->
+  <!-- Rules -->
   <div id="rulesModal" class="modal" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
-      <div class="modal-head">
-        <h3 id="rulesTitle">Game Rules</h3>
-        <button id="closeRulesBtn" class="mini-btn" type="button">✕</button>
-      </div>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head"><h3>Game Rules</h3><button id="closeRulesBtn" class="mini-btn" type="button">✕</button></div>
       <ul class="rules-list">
-        <li><strong>Classic:</strong> Move diagonally forward on dark squares. Captures are mandatory and multi-jumps chain automatically. Reaching the far row crowns a King (♛).</li>
-        <li><strong>Blood Moon:</strong> Glowing middle-rank altars charge <strong>+1 Blood</strong> (max 3). Spend <strong>1</strong> for a protective <strong>Shield</strong> or <strong>3</strong> for an instant <strong>Eclipse Crown</strong>.</li>
-        <li><strong>Blitz:</strong> Fast 45-second turn clock — win on time or capture all enemy pieces.</li>
-        <li><strong>Hints &amp; Coins:</strong> Hints use <strong>Hint Tokens</strong> (start with 3). Earn more from Daily Rewards, Campaign Level stars, Puzzles, or buy them for <strong>50 Coins</strong>.</li>
-        <li><strong>Draws:</strong> 40-move rule (80 quiet plies) or 3-fold position repetition.</li>
-        <li><strong>Online:</strong> Share your 6-char room code or invite link — free P2P, no account needed.</li>
+        <li><strong>Classic:</strong> Move diagonally forward on dark squares. Jumps are mandatory. Multi-jumps chain automatically. Back row crowns a King (♛).</li>
+        <li><strong>Blood Moon:</strong> Glowing middle altars grant <strong>+1 Blood</strong>. Spend <strong>1</strong> for Shield or <strong>3</strong> for instant Eclipse Crown.</li>
+        <li><strong>Blitz:</strong> Fast 45s clock — beat your opponent before time expires!</li>
+        <li><strong>Hints:</strong> Each hint spends <strong>1 Hint Token</strong> (earn more in Training, Levels, Daily Rewards, or buy for 50 Coins).</li>
+        <li><strong>Online Forfeit:</strong> If your opponent leaves or forfeits, you immediately win the match!</li>
       </ul>
       <button id="closeRulesFootBtn" class="btn-primary wide" type="button">Got it</button>
     </div>
@@ -466,7 +604,10 @@
 
   <script src="vendor/peerjs.min.js"></script>
   <script src="engine.js"></script>
+  <script src="puzzles.js"></script>
   <script src="features.js"></script>
+  <script src="hero3d.js"></script>
+  <script src="supabase.js"></script>
   <script src="online.js"></script>
   <script src="app.js"></script>
 </body>
