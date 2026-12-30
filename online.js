@@ -46,7 +46,7 @@
       const base = (typeof window !== 'undefined' && window.BLOODLINE_PUBLIC_URL)
         ? window.BLOODLINE_PUBLIC_URL
         : ((window.location && window.location.hostname === 'appassets.androidplatform.net')
-          ? 'https://penndivinefavour-lab.github.io/bloodline-checkers/'
+          ? 'https://bloodline-checkers.pages.dev/'
           : window.location.href);
       const u = new URL(base);
       u.search = '';
