@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets/www
           cp index.html style.css app.js engine.js features.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
-          cp -r icons vendor android/app/src/main/assets/www/
+          cp -r icons vendor assets android/app/src/main/assets/www/
 
       - name: Generate release signing keystore
         run: |
@@ -39,7 +39,7 @@ jobs:
             -alias bloodline \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass bloodline2026 -keypass bloodline2026 \
-            -dname "CN=Bloodline Checkers, O=Bloodline, C=NG"
+            -dname "CN=Bloodline Checkers, O=ICON Studios, C=CM"
 
       - name: Build signed release APK
         working-directory: android
@@ -60,12 +60,13 @@ jobs:
           path: BloodlineCheckers.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release
+      - name: Publish APK to GitHub Release (latest)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.0
-          name: Bloodline Checkers v3.0.0
-          body: "Signed Android APK + Web/PWA release of Bloodline Checkers v3.0.0."
+          tag_name: v4.0.0
+          name: Bloodline Checkers v4.0.0 (ICON Studios Edition)
+          body: "Realistic tabletop art, ICON Studios Violet/Orange Dark & Light modes, 8 Campaign Levels, Play Classes, Hint Economy, Daily Rewards & Quick Tour."
           files: BloodlineCheckers.apk
+          make_latest: "true"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
