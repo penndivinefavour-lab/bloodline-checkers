@@ -1,5 +1,6 @@
-/* Bloodline Checkers v4.0 — Offline Service Worker (PWA) */
-const CACHE_NAME = 'bloodline-checkers-v4.0.0';
+/* Bloodline Checkers v4.0.1 — Offline Service Worker (PWA)
+   Network-first for HTML/JS/CSS so updates never mismatch cached versions! */
+const CACHE_NAME = 'bloodline-checkers-v4.0.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -54,24 +55,23 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname === '/apk' || url.pathname === '/download' || url.pathname === '/app') return;
 
-  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
+  const isCode = req.mode === 'navigate' || /\.(html|js|css|json)$/i.test(url.pathname);
+  if (isCode) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put('./index.html', res.clone()));
+          if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res.clone()));
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(req).then((m) => m || caches.match('./index.html')))
     );
     return;
   }
 
+  // Cache-first for heavy art & font files
   event.respondWith(
     caches.match(req).then((cached) => {
-      if (cached) {
-        fetch(req).then((res) => { if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res)); }).catch(() => {});
-        return cached;
-      }
+      if (cached) return cached;
       return fetch(req).then((res) => {
         if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res.clone()));
         return res;
