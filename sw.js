@@ -1,5 +1,5 @@
 /* Bloodline Checker — Offline Service Worker (PWA) */
-const CACHE_NAME = 'bloodline-checker-v6.0.0-p4';
+const CACHE_NAME = 'bloodline-checker-v6.0.0-p5';
 const CORE_ASSETS = [
   './',
   './index.html',

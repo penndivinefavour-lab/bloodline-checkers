@@ -66,3 +66,55 @@ create policy "Anyone can read active announcements"
 
 -- Example: post a tournament banner
 -- insert into public.announcements (title, message) values ('Weekend Tournament', 'Saturday 8PM — winner gets featured on the leaderboard!');
+
+-- 4. Match Result History (persists finished online & campaign matches per user)
+create table if not exists public.matches (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  mode text not null default 'online',
+  ruleset text not null default 'classic',
+  outcome text not null check (outcome in ('win', 'loss', 'draw')),
+  reason text default '',
+  opponent text default 'Opponent',
+  plies integer not null default 0,
+  elo_after integer not null default 1000,
+  platform text default 'web',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_matches_user on public.matches (user_id, created_at desc);
+alter table public.matches enable row level security;
+
+create policy "Users read own matches"
+  on public.matches for select using (auth.uid() = user_id);
+
+create policy "Users insert own matches"
+  on public.matches for insert with check (auth.uid() = user_id);
+
+-- 5. Optional Public Open Rooms Lobby (auto-expires client-side after 15 min)
+create table if not exists public.open_rooms (
+  code text primary key,
+  host_id uuid not null references auth.users(id) on delete cascade,
+  host_name text not null default 'Player',
+  play_class text not null default 'classic',
+  created_at timestamptz not null default now()
+);
+
+alter table public.open_rooms enable row level security;
+
+create policy "Anyone can list open rooms"
+  on public.open_rooms for select using (true);
+
+create policy "Hosts publish own rooms"
+  on public.open_rooms for insert with check (auth.uid() = host_id);
+
+create policy "Hosts update own rooms"
+  on public.open_rooms for update using (auth.uid() = host_id);
+
+create policy "Hosts delete own rooms"
+  on public.open_rooms for delete using (auth.uid() = host_id);
+
+-- Android OAuth deep-link redirect URI to add in Supabase Dashboard:
+--   Authentication → URL Configuration → Redirect URLs:
+--   bloodline://auth
+--   https://bloodline-checkers.pages.dev/

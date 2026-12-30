@@ -66,12 +66,39 @@
   let puzzleSolvedNow = false;
 
   // Online
+  const ACTIVE_ONLINE_KEY = 'bloodline-active-online-v1';
+  const ACTIVE_ONLINE_TTL_MS = 15 * 60 * 1000;
   const RECONNECT_GRACE_MS = (Online && Online.RECONNECT_GRACE_MS) || 15000;
   let mySide = RED, oppName = 'Opponent', hostStartsAs = RED;
   let netState = { state: 'idle', role: null, code: '', error: '', ping: null, shareUrl: '', connected: false };
   let rematchRequestedByMe = false, rematchRequestedByOpp = false;
+  let onlineMatchStarted = false, readyMe = false, readyOpp = false;
+  let drawOfferByMe = false, drawOfferByOpp = false;
   let disconnectTimer = null, disconnectInterval = null, disconnectDeadline = 0;
   const net = Online ? Online.createClient() : null;
+
+  function saveActiveOnlineSnapshot() {
+    if (mode !== 'online' || winner || !netState.code || !history.length) return;
+    try {
+      localStorage.setItem(ACTIVE_ONLINE_KEY, JSON.stringify({
+        code: netState.code, role: netState.role, oppName,
+        state: serializeState(), savedAt: Date.now(),
+      }));
+    } catch (_) {}
+  }
+  function loadActiveOnlineSnapshot() {
+    try {
+      const s = JSON.parse(localStorage.getItem(ACTIVE_ONLINE_KEY) || 'null');
+      if (!s || !s.code || !s.savedAt || (Date.now() - s.savedAt > ACTIVE_ONLINE_TTL_MS)) {
+        localStorage.removeItem(ACTIVE_ONLINE_KEY);
+        return null;
+      }
+      return s;
+    } catch (_) { return null; }
+  }
+  function clearActiveOnlineSnapshot() {
+    try { localStorage.removeItem(ACTIVE_ONLINE_KEY); } catch (_) {}
+  }
 
   // Replay Viewer
   let replayData = null, replayStep = 0, replayTimer = null;
@@ -427,6 +454,22 @@
     $('authModal').hidden = false;
   }
 
+  async function mergeCloudProfile() {
+    if (!SB || !currentUser) return;
+    const remote = await SB.pullProfile();
+    if (remote) {
+      let changed = false;
+      if (Number(remote.elo) > profile.elo) { profile.elo = Number(remote.elo); changed = true; }
+      if (Number(remote.wins) > profile.wins) { profile.wins = Number(remote.wins); changed = true; }
+      if (Number(remote.losses) > profile.losses) { profile.losses = Number(remote.losses); changed = true; }
+      if (Number(remote.draws) > profile.draws) { profile.draws = Number(remote.draws); changed = true; }
+      if (Number(remote.coins) > profile.coins) { profile.coins = Number(remote.coins); changed = true; }
+      if (Number(remote.hints) > profile.hints) { profile.hints = Number(remote.hints); changed = true; }
+      if (changed) { F.saveProfile(profile); syncCurrency(); }
+    }
+    SB.syncProfile(profile).catch(() => {});
+  }
+
   async function initSupabase() {
     if (!SB) return;
     SB.consumeAuthCallback();
@@ -435,7 +478,7 @@
     if (currentUser) {
       $('accountNameLabel').textContent = profile.name || currentUser.email || 'Player';
       $('accountEmailLabel').textContent = 'Synced · ' + (currentUser.email || '');
-      SB.syncProfile(profile).catch(() => {});
+      mergeCloudProfile().catch(() => {});
     }
     // Check live announcements & remote updates silently
     const [ann, upd] = await Promise.all([SB.fetchAnnouncement(), SB.checkForUpdate()]);
@@ -807,6 +850,13 @@
     $('undoBtn').disabled = mode === 'online' || mode === 'puzzle' || mode === 'lesson' || busy || !undoStack.length || winner !== 0;
     $('hintBtn').disabled = mode === 'online' || busy || winner !== 0 || ((mode === 'puzzle' || mode === 'lesson') && puzzleSolvedNow);
     $('chatToggleBtn').hidden = mode !== 'online' || !netState.connected;
+    const drawBtn = $('drawOfferBtn');
+    if (drawBtn) {
+      drawBtn.hidden = !((mode === 'online' && netState.connected) || mode === 'local');
+      drawBtn.disabled = winner !== 0 || busy || (mode === 'online' && drawOfferByMe);
+    }
+    const drawBan = $('drawOfferBanner');
+    if (drawBan) drawBan.hidden = !(mode === 'online' && drawOfferByOpp && !winner);
     $('resignBtn').disabled = mode === 'puzzle' || mode === 'lesson' || winner !== 0 || busy || (mode === 'online' && !netState.connected);
     $('newBtnLbl').textContent = mode === 'puzzle' || mode === 'lesson' ? 'Retry' : (winner ? 'Again' : 'New');
     applyBadges(); syncScene3D(); renderWinnerUI(false);
@@ -822,6 +872,7 @@
       timeout: 'Time expired',
       repetition: 'Draw by 3-fold repetition',
       'forty-move': 'Draw by 40-move rule',
+      agreement: 'Draw by mutual agreement',
     }[r] || r;
   }
   function renderWinnerUI(celebrate) {
@@ -864,6 +915,8 @@
 
   function declareWinner(w, reason, playAudio) {
     clearDisconnectGrace(false);
+    drawOfferByMe = false; drawOfferByOpp = false;
+    if (mode === 'online') clearActiveOnlineSnapshot();
     stopTimer(); winner = w; winReason = reason; winnerDismissed = false;
     selected = null; chain = null; legalCache = []; hintMove = null; activeAbility = null; busy = false;
     lastMatchRewards = null;
@@ -874,7 +927,14 @@
         const c = E.countPieces(board);
         lastMatchRewards = F.recordMatchResult(profile, { outcome: w === DRAW ? 'draw' : (iWon ? 'win' : 'loss'), mode, level, playClass, remainingPieces: (mode === 'online' && mySide === IVORY) ? c.ivory : c.red, plies: history.length, campaignLevelId });
         showAchievements(lastMatchRewards.unlocked);
-        if (SB && currentUser) SB.syncProfile(profile).catch(() => {});
+        if (SB && currentUser) {
+          SB.syncProfile(profile).catch(() => {});
+          SB.recordMatch({
+            mode, ruleset, outcome: w === DRAW ? 'draw' : (iWon ? 'win' : 'loss'),
+            reason, opponent: mode === 'online' ? oppName : (mode === 'campaign' ? ('Level ' + campaignLevelId) : level),
+            plies: history.length, eloAfter: profile.elo,
+          }).catch(() => {});
+        }
       }
       // Save replay archive!
       if (history.length >= 2 && mode !== 'puzzle' && mode !== 'lesson') {
@@ -912,6 +972,7 @@
     history.push({ side: mover, text: coordText(move.from, move.to, move.captures.length > 0) + (move.promote ? ' ♛' : ''), move });
     if (move.promote) snd.promote();
     selected = null; chain = null; legalCache = [];
+    drawOfferByMe = false; drawOfferByOpp = false;
     return trackRepetition(capOrMan);
   }
 
@@ -948,6 +1009,7 @@
       if (mode === 'online' && !isRemote && net?.getState().connected) {
         net.send({ type: 'move', seq: history.length, hash: E.positionKey(board, E.opponent(mover)), move });
       }
+      if (mode === 'online' && !winner) saveActiveOnlineSnapshot();
       if (checkWinner(rep)) return;
       turn = E.opponent(mover); startTimer(); renderGame();
       if ((mode === 'ai' || mode === 'campaign') && turn === IVORY) requestWorker('move', IVORY, level);
@@ -1040,6 +1102,21 @@
   }
 
   /* ==================== ONLINE ==================== */
+  async function loadOpenRoomsUI() {
+    const wrap = $('openRoomsWrap'), list = $('openRoomsList');
+    if (!wrap || !list) return;
+    if (!SB || !SB.isConfigured() || (netState.state !== 'idle' && netState.state !== 'error')) { wrap.hidden = true; return; }
+    const rooms = await SB.listOpenRooms(8);
+    if (!rooms.length) { wrap.hidden = true; return; }
+    wrap.hidden = false; list.innerHTML = '';
+    rooms.forEach((rm) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'list-row';
+      b.innerHTML = '<div><strong>' + escapeHtml(rm.host_name) + '</strong><small>' + escapeHtml(rm.play_class || 'classic') + ' · Room ' + escapeHtml(rm.code) + '</small></div><span class="btn-primary sm">Join</span>';
+      b.addEventListener('click', () => { $('roomCodeInput').value = rm.code; $('joinRoomBtn').click(); });
+      list.appendChild(b);
+    });
+  }
+
   function renderOnlineUI() {
     const sw = $('onlineClassSwitch'); sw.innerHTML = '';
     F.PLAY_CLASSES.forEach((c) => {
@@ -1048,8 +1125,14 @@
       sw.appendChild(b);
     });
     const s = netState.state;
+    const saved = loadActiveOnlineSnapshot();
+    const resBan = $('onlineResumeBanner');
+    if (resBan) {
+      resBan.hidden = !(saved && (s === 'idle' || s === 'error'));
+      if (saved) $('resumeRoomCode').textContent = saved.code;
+    }
     $('onlineStatusRow').className = 'online-status ' + s;
-    $('onlineStatusText').textContent = { idle: 'Create a room or enter a friend’s code.', creating: 'Creating room…', waiting: 'Room open! Share the code.', connecting: 'Joining ' + netState.code + '…', reconnecting: netState.error || 'Reconnecting…', connected: 'Live vs ' + oppName, disconnected: netState.error || 'Opponent left the game.', error: 'Connection error.' }[s] || '';
+    $('onlineStatusText').textContent = { idle: 'Create a room or enter a friend’s code.', creating: 'Creating room…', waiting: 'Room open! Share the code.', connecting: 'Joining ' + netState.code + '…', reconnecting: netState.error || 'Reconnecting…', connected: onlineMatchStarted ? ('Live vs ' + oppName) : ('Connected with ' + oppName + ' — ready up!'), disconnected: netState.error || 'Opponent left the game.', error: 'Connection error.' }[s] || '';
     $('onlinePing').hidden = !(netState.connected && typeof netState.ping === 'number');
     if (!$('onlinePing').hidden) $('onlinePing').textContent = netState.ping + 'ms';
     const inRoom = s !== 'idle' && s !== 'error';
@@ -1057,10 +1140,38 @@
     $('roomCodeDisplay').textContent = netState.code || '------'; $('inviteLinkInput').value = netState.shareUrl || '';
     $('shareLinkBtn').hidden = !navigator.share;
     $('reconnectBtn').hidden = !(s === 'disconnected' || s === 'error');
-    $('returnToMatchBtn').hidden = !netState.connected;
+    const showReady = netState.connected && !onlineMatchStarted && !history.length;
+    const rBox = $('lobbyReadyBox');
+    if (rBox) {
+      rBox.hidden = !showReady;
+      $('readyMeState').textContent = readyMe ? 'Ready ✓' : 'Not ready';
+      $('readyOppState').textContent = readyOpp ? 'Ready ✓' : 'Waiting…';
+      $('readyToggleBtn').textContent = readyMe ? 'Cancel Ready' : 'Ready Up';
+      $('readyToggleBtn').className = (readyMe ? 'btn-outline' : 'btn-primary') + ' wide sm';
+    }
+    $('returnToMatchBtn').hidden = !(netState.connected && (onlineMatchStarted || history.length > 0));
     $('rematchPrompt').hidden = !(rematchRequestedByOpp && winner !== 0);
     $('onlineError').hidden = !(netState.error && (s === 'error' || s === 'disconnected'));
     if (!$('onlineError').hidden) $('onlineError').textContent = netState.error;
+    // Populate TURN inputs once if empty
+    if (Online && !$('turnUrlInput').value) {
+      const tc = Online.getTurnConfig();
+      $('turnUrlInput').value = tc.url || '';
+      $('turnUserInput').value = tc.username || '';
+      $('turnCredInput').value = tc.credential || '';
+    }
+    if (!inRoom) loadOpenRoomsUI();
+  }
+
+  function maybeHostStartAfterReady() {
+    if (netState.role === 'host' && netState.connected && !onlineMatchStarted && readyMe && readyOpp) {
+      onlineMatchStarted = true;
+      resetBoardState();
+      if (SB && netState.code) SB.removeOpenRoom(netState.code).catch(() => {});
+      net.send({ type: 'start', state: serializeState() });
+      showView('game');
+      showToast('Both players ready — Match started!');
+    }
   }
 
   function appendChat(sender, text, isMe) {
@@ -1097,14 +1208,22 @@
     quietHalfMoves = s.quietHalfMoves || 0; resetRepetition(); buildBoardDOM(); rebuildPieces();
     startTimer(typeof s.remainingSec === 'number' && s.remainingSec > 0 ? s.remainingSec : undefined);
     renderGame();
+    if (mode === 'online' && !winner && history.length > 0) saveActiveOnlineSnapshot();
     return true;
   }
 
   if (net) {
     net.on('status', (st) => {
       const was = netState.connected; netState = st;
-      if (st.state === 'waiting') { hostStartsAs = RED; mySide = RED; flipped = false; }
-      else if (st.state === 'connecting') { mySide = IVORY; flipped = true; }
+      if (st.state === 'waiting') {
+        hostStartsAs = RED; mySide = RED; flipped = false;
+        onlineMatchStarted = false; readyMe = false; readyOpp = false;
+        if (SB && currentUser && st.code) SB.publishOpenRoom(st.code, profile.name, playClass).catch(() => {});
+      }
+      else if (st.state === 'connecting') {
+        mySide = IVORY; flipped = true;
+        onlineMatchStarted = false; readyMe = false; readyOpp = false;
+      }
       else if (st.state === 'reconnecting' && mode === 'online' && history.length && !winner) {
         startDisconnectGrace('reconnecting');
       }
@@ -1115,13 +1234,17 @@
         snd.notify();
         net.send({ type: 'hello', name: profile.name || 'Player', seq: history.length });
         mode = 'online';
-        if (st.role === 'host') {
-          mySide = hostStartsAs; flipped = mySide === IVORY;
-          if (wasMidMatch) net.send({ type: 'state_sync', state: serializeState() });
-          else { resetBoardState(); net.send({ type: 'start', state: serializeState() }); }
+        if (wasMidMatch) {
+          onlineMatchStarted = true;
+          if (st.role === 'host') { mySide = hostStartsAs; flipped = mySide === IVORY; net.send({ type: 'state_sync', state: serializeState() }); }
+          if (!wasGrace) showView('game');
+        } else {
+          // Require Lobby Ready Check before launching a fresh match
+          readyMe = false; readyOpp = false; onlineMatchStarted = false;
+          if (st.role === 'host') { mySide = hostStartsAs; flipped = mySide === IVORY; }
+          if (activeView !== 'online') showView('online');
+          showToast('Opponent joined! Tap Ready Up to start.');
         }
-        if (!wasGrace) { showView('game'); showToast('Online match started!'); }
-        else if (activeView === 'online') { renderOnlineUI(); }
       }
       if (activeView === 'online') renderOnlineUI(); if (activeView === 'game') renderGame();
     });
@@ -1132,9 +1255,34 @@
         if (disconnectTimer) clearDisconnectGrace(true);
         renderGame(); renderOnlineUI();
       }
+      else if (msg.type === 'ready') {
+        readyOpp = Boolean(msg.value);
+        snd.notify();
+        renderOnlineUI();
+        maybeHostStartAfterReady();
+      }
+      else if (msg.type === 'draw_offer' && mode === 'online' && !winner) {
+        if (typeof msg.seq === 'number' && msg.seq !== history.length) return;
+        drawOfferByOpp = true;
+        snd.notify();
+        showToast(oppName + ' offered a draw!');
+        renderGame();
+      }
+      else if (msg.type === 'draw_accept' && mode === 'online' && !winner) {
+        if (!drawOfferByMe && !drawOfferByOpp) return;
+        drawOfferByMe = false; drawOfferByOpp = false;
+        showToast('Draw accepted!');
+        declareWinner(DRAW, 'agreement', true);
+      }
+      else if (msg.type === 'draw_decline' && mode === 'online') {
+        drawOfferByMe = false; drawOfferByOpp = false;
+        showToast('Draw offer declined.');
+        renderGame();
+      }
       else if (msg.type === 'chat' && msg.text) appendChat(String(msg.name || oppName).slice(0, 18), String(msg.text).slice(0, 100), false);
       else if (msg.type === 'start' || msg.type === 'state_sync') {
         if (applyState(msg.state)) {
+          onlineMatchStarted = true; readyMe = false; readyOpp = false;
           if (disconnectTimer) clearDisconnectGrace(true);
           rematchRequestedByMe = false; rematchRequestedByOpp = false;
           if (msg.type === 'start' || activeView === 'online') showView('game');
@@ -1220,6 +1368,7 @@
 
   function resetBoardState() {
     clearDisconnectGrace(false);
+    drawOfferByMe = false; drawOfferByOpp = false;
     animToken++; requestId++; pendingRequest = null; busy = false; stopTimer();
     board = E.initialBoard(); turn = RED; winner = 0; winReason = ''; winnerDismissed = false;
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null; activeAbility = null;
@@ -1338,6 +1487,9 @@
   function leaveGameView() {
     if (mode === 'online' && netState.connected && !winner) {
       clearDisconnectGrace(false);
+      clearActiveOnlineSnapshot();
+      onlineMatchStarted = false; readyMe = false; readyOpp = false;
+      drawOfferByMe = false; drawOfferByOpp = false;
       net.send({ type: 'player_left', reason: 'left', seq: history.length });
       declareWinner(mySide === RED ? IVORY : RED, 'resign', false);
       net.leave();
@@ -1404,7 +1556,7 @@
   $('viewBoardBtn').addEventListener('click', () => { winnerDismissed = true; $('winnerModal').hidden = true; });
   $('bannerShowBtn').addEventListener('click', () => { winnerDismissed = false; renderWinnerUI(false); });
 
-  // Online buttons
+  // Online buttons (reset ready state on new room / join)
   $('playerNameInput').value = profile.name || 'Player';
   $('playerNameInput').addEventListener('change', () => { profile.name = $('playerNameInput').value.trim().slice(0, 18) || 'Player'; F.saveProfile(profile); });
   $('createRoomBtn').addEventListener('click', () => { if (!net) return; ruleset = playClass === 'bloodmoon' ? 'bloodmoon' : 'classic'; timerSec = playClass === 'blitz' ? 45 : 0; mode = 'online'; resetBoardState(); net.createRoom(); });
@@ -1415,7 +1567,76 @@
   $('shareLinkBtn').addEventListener('click', () => navigator.share?.({ title: 'Play Bloodline Checker!', text: 'Room ' + netState.code, url: netState.shareUrl }).catch(() => {}));
   $('reconnectBtn').addEventListener('click', () => net?.reconnect());
   $('returnToMatchBtn').addEventListener('click', () => showView('game'));
-  $('leaveRoomBtn').addEventListener('click', () => { clearDisconnectGrace(false); net?.leave(); renderOnlineUI(); });
+  $('leaveRoomBtn').addEventListener('click', () => {
+    const oldCode = netState.code;
+    clearDisconnectGrace(false);
+    clearActiveOnlineSnapshot();
+    onlineMatchStarted = false; readyMe = false; readyOpp = false;
+    drawOfferByMe = false; drawOfferByOpp = false;
+    if (SB && oldCode) SB.removeOpenRoom(oldCode).catch(() => {});
+    net?.leave(); renderOnlineUI();
+  });
+  $('readyToggleBtn').addEventListener('click', () => {
+    if (!netState.connected || onlineMatchStarted) return;
+    readyMe = !readyMe;
+    net.send({ type: 'ready', value: readyMe });
+    snd.select();
+    renderOnlineUI();
+    maybeHostStartAfterReady();
+  });
+  $('drawOfferBtn').addEventListener('click', () => {
+    if (winner || busy) return;
+    if (mode === 'local') {
+      openConfirm({ iconId: 'bloodmoon', title: 'Agree to Draw?', body: 'End this 2-player match as a draw?', okLabel: 'End as Draw', danger: false, onConfirm: () => declareWinner(DRAW, 'agreement', true) });
+      return;
+    }
+    if (mode === 'online' && netState.connected && !drawOfferByMe) {
+      drawOfferByMe = true;
+      net.send({ type: 'draw_offer', seq: history.length });
+      showToast('Draw offer sent.');
+      renderGame();
+    }
+  });
+  $('acceptDrawBtn').addEventListener('click', () => {
+    if (mode === 'online' && !winner && drawOfferByOpp) {
+      drawOfferByMe = false; drawOfferByOpp = false;
+      net?.send({ type: 'draw_accept', seq: history.length });
+      declareWinner(DRAW, 'agreement', true);
+    }
+  });
+  $('declineDrawBtn').addEventListener('click', () => {
+    drawOfferByOpp = false;
+    net?.send({ type: 'draw_decline' });
+    renderGame();
+  });
+  $('resumeMatchBtn').addEventListener('click', () => {
+    const saved = loadActiveOnlineSnapshot();
+    if (!saved || !net) return;
+    mode = 'online'; oppName = saved.oppName || 'Opponent';
+    if (saved.state) applyState(saved.state);
+    if (saved.role === 'host') { net.reconnect(); }
+    else { net.joinRoom(saved.code); }
+    showToast('Attempting to rejoin room ' + saved.code + '…');
+  });
+  $('discardResumeBtn').addEventListener('click', () => {
+    clearActiveOnlineSnapshot();
+    renderOnlineUI();
+  });
+  $('saveTurnBtn').addEventListener('click', () => {
+    if (!Online) return;
+    const res = Online.saveTurnConfig({
+      url: $('turnUrlInput').value,
+      username: $('turnUserInput').value,
+      credential: $('turnCredInput').value,
+    });
+    $('turnMsg').textContent = res.ok ? (res.config.url ? 'Custom TURN relay saved!' : 'Using default free STUN.') : res.error;
+  });
+  $('clearTurnBtn').addEventListener('click', () => {
+    if (!Online) return;
+    Online.saveTurnConfig({ url: '', username: '', credential: '' });
+    $('turnUrlInput').value = ''; $('turnUserInput').value = ''; $('turnCredInput').value = '';
+    $('turnMsg').textContent = 'Cleared — using default free STUN.';
+  });
   $('acceptRematchBtn').addEventListener('click', handleRematch);
   $('declineRematchBtn').addEventListener('click', () => { rematchRequestedByOpp = false; net?.send({ type: 'rematch_decline' }); renderOnlineUI(); });
 

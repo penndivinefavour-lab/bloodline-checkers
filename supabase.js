@@ -1,12 +1,14 @@
-/* Bloodline Checkers v5.0 — Supabase Client (Auth, Cloud Sync, Player Count, Leaderboard & Push Updates)
+/* Bloodline Checker — Supabase Client (Auth, Cloud Sync, Match History, Player Count, Leaderboard & Open Rooms)
    Zero heavy SDK bundle — uses plain REST/Auth fetch so it works identically on Web AND Android APK.
-   Paste your free Supabase Project URL & public `anon` key below (or set them in Settings → Cloud Sync). */
+   Paste your free Supabase Project URL & public `anon` key in Settings → Cloud Sync (never commit secrets). */
 (function (root) {
   'use strict';
 
-  const APP_VERSION = '5.0.0';
+  const APP_VERSION = '6.0.0';
   const CFG_KEY = 'bloodline-supabase-cfg-v1';
   const SESSION_KEY = 'bloodline-supabase-session-v1';
+  const IS_APK = () => (typeof window !== 'undefined' && window.location && window.location.hostname === 'appassets.androidplatform.net');
+  const AUTH_REDIRECT = () => IS_APK() ? 'bloodline://auth' : (window.location.origin + window.location.pathname);
 
   // Default config (empty until user adds their free Supabase URL + public anon key)
   const DEFAULT_URL = '';
@@ -82,12 +84,9 @@
 
   /* ---------- Auth: Email OTP / Magic Link & Google OAuth ---------- */
   async function sendEmailOtp(email) {
-    const redirectTo = window.location.hostname === 'appassets.androidplatform.net'
-      ? 'https://bloodline-checkers.pages.dev/'
-      : window.location.origin + window.location.pathname;
     await req('/auth/v1/otp', {
       method: 'POST',
-      body: JSON.stringify({ email: String(email || '').trim(), create_user: true, options: { emailRedirectTo: redirectTo } }),
+      body: JSON.stringify({ email: String(email || '').trim(), create_user: true, options: { emailRedirectTo: AUTH_REDIRECT() } }),
     });
     return true;
   }
@@ -107,8 +106,7 @@
   function getGoogleOAuthUrl() {
     const cfg = getConfig();
     if (!cfg.url) return '';
-    const redirectTo = encodeURIComponent(window.location.origin + window.location.pathname);
-    return `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
+    return `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(AUTH_REDIRECT())}`;
   }
 
   async function getUser() {
@@ -157,6 +155,75 @@
       }),
     });
     return true;
+  }
+
+  async function pullProfile() {
+    const sess = getSession();
+    if (!isConfigured() || !sess || !sess.user) return null;
+    try {
+      const { data } = await req(`/rest/v1/profiles?id=eq.${encodeURIComponent(sess.user.id)}&select=*&limit=1`);
+      return Array.isArray(data) && data[0] ? data[0] : null;
+    } catch (_) { return null; }
+  }
+
+  async function recordMatch(entry) {
+    const sess = getSession();
+    if (!isConfigured() || !sess || !sess.user) return false;
+    try {
+      await req('/rest/v1/matches', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          user_id: sess.user.id,
+          mode: String(entry.mode || 'online'),
+          ruleset: String(entry.ruleset || 'classic'),
+          outcome: String(entry.outcome || 'draw'),
+          reason: String(entry.reason || ''),
+          opponent: String(entry.opponent || 'Opponent').slice(0, 32),
+          plies: Number(entry.plies || 0),
+          elo_after: Number(entry.eloAfter || 1000),
+          platform: IS_APK() ? 'android' : 'web',
+        }),
+      });
+      return true;
+    } catch (_) { return false; }
+  }
+
+  /* ---------- Optional Public Open Rooms (graceful no-op if table missing) ---------- */
+  async function listOpenRooms(limit) {
+    if (!isConfigured()) return [];
+    try {
+      const cutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { data } = await req(`/rest/v1/open_rooms?select=code,host_name,play_class,created_at&created_at=gte.${encodeURIComponent(cutoff)}&order=created_at.desc&limit=${limit || 12}`);
+      return Array.isArray(data) ? data : [];
+    } catch (_) { return []; }
+  }
+
+  async function publishOpenRoom(code, hostName, playClass) {
+    const sess = getSession();
+    if (!isConfigured() || !sess || !sess.user || !code) return false;
+    try {
+      await req('/rest/v1/open_rooms?on_conflict=code', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          code: String(code).toUpperCase().slice(0, 10),
+          host_id: sess.user.id,
+          host_name: String(hostName || 'Player').slice(0, 18),
+          play_class: String(playClass || 'classic'),
+        }),
+      });
+      return true;
+    } catch (_) { return false; }
+  }
+
+  async function removeOpenRoom(code) {
+    const sess = getSession();
+    if (!isConfigured() || !sess || !sess.user || !code) return false;
+    try {
+      await req(`/rest/v1/open_rooms?code=eq.${encodeURIComponent(String(code).toUpperCase())}&host_id=eq.${encodeURIComponent(sess.user.id)}`, { method: 'DELETE' });
+      return true;
+    } catch (_) { return false; }
   }
 
   async function fetchLeaderboard(limit) {
@@ -216,11 +283,18 @@
     getUser,
     signOut,
     syncProfile,
+    pullProfile,
+    recordMatch,
+    listOpenRooms,
+    publishOpenRoom,
+    removeOpenRoom,
     fetchLeaderboard,
     fetchTotalPlayers,
     checkForUpdate,
     fetchAnnouncement,
+    isNewerVersion,
   };
 
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BloodlineSupabase = api;
 })(typeof self !== 'undefined' ? self : this);

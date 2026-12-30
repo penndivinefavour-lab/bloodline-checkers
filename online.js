@@ -12,12 +12,54 @@
   const STALE_TIMEOUT_MS = 10000;
   const RECONNECT_GRACE_MS = 15000;
   const MAX_RECONNECT_ATTEMPTS = 4;
-  const ICE_SERVERS = [
+  const TURN_CFG_KEY = 'bloodline-turn-cfg-v1';
+  const DEFAULT_ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:global.stun.twilio.com:3478' },
   ];
+
+  function getTurnConfig() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(TURN_CFG_KEY) || '{}');
+      return {
+        url: String(raw.url || '').trim(),
+        username: String(raw.username || '').trim(),
+        credential: String(raw.credential || '').trim(),
+      };
+    } catch (_) { return { url: '', username: '', credential: '' }; }
+  }
+
+  function isValidTurnUrl(u) {
+    return /^turns?:[^\s]+$/i.test(String(u || '').trim());
+  }
+
+  function saveTurnConfig(cfg) {
+    const c = {
+      url: String((cfg && cfg.url) || '').trim(),
+      username: String((cfg && cfg.username) || '').trim(),
+      credential: String((cfg && cfg.credential) || '').trim(),
+    };
+    if (c.url && !isValidTurnUrl(c.url)) return { ok: false, error: 'TURN URL must start with turn: or turns:' };
+    try {
+      if (!c.url) localStorage.removeItem(TURN_CFG_KEY);
+      else localStorage.setItem(TURN_CFG_KEY, JSON.stringify(c));
+    } catch (_) {}
+    return { ok: true, config: c };
+  }
+
+  function getIceServers() {
+    const list = DEFAULT_ICE_SERVERS.slice();
+    const t = getTurnConfig();
+    if (t.url && isValidTurnUrl(t.url)) {
+      const entry = { urls: t.url };
+      if (t.username) entry.username = t.username;
+      if (t.credential) entry.credential = t.credential;
+      list.push(entry);
+    }
+    return list;
+  }
 
   function randomCode() {
     const out = [];
@@ -174,10 +216,10 @@
       closedByUser = false; reconnectAttempts = 0; teardownPeer();
       role = 'host'; code = randomCode(); setState('creating');
       let p;
-      try { p = new window.Peer(PEER_PREFIX + code, { debug: 0, config: { iceServers: ICE_SERVERS } }); }
+      try { p = new window.Peer(PEER_PREFIX + code, { debug: 0, config: { iceServers: getIceServers() } }); }
       catch (err) { setState('error', friendlyError(err)); return; }
       peer = p;
-      p.on('open', () => { if (peer === p) setState('waiting'); });
+      p.on('open', () => { if (peer === p && (state === 'creating' || state === 'idle')) setState('waiting'); });
       p.on('connection', (inc) => {
         if (peer !== p) return;
         const activeAlive = conn && conn.open && !staleEmitted && (Date.now() - lastPongAt <= STALE_TIMEOUT_MS);
@@ -188,7 +230,7 @@
         if (conn) { try { conn.close(); } catch (_) {} conn = null; }
         bindConnection(inc);
       });
-      p.on('disconnected', () => { if (!closedByUser && peer === p && !(conn && conn.open)) { try { p.reconnect(); } catch (_) {} } });
+      p.on('disconnected', () => { if (!closedByUser && peer === p && state !== 'connected' && !(conn && conn.open)) { try { p.reconnect(); } catch (_) {} } });
       p.on('error', (err) => {
         if (closedByUser || peer !== p) return;
         if (err && err.type === 'unavailable-id' && (attempt || 0) < 3) { createRoom((attempt || 0) + 1); return; }
@@ -205,7 +247,7 @@
       role = 'guest'; code = target;
       setState(isRetry ? 'reconnecting' : 'connecting', isRetry ? 'Reconnecting (' + reconnectAttempts + '/' + MAX_RECONNECT_ATTEMPTS + ')…' : '');
       let p;
-      try { p = new window.Peer(undefined, { debug: 0, config: { iceServers: ICE_SERVERS } }); }
+      try { p = new window.Peer(undefined, { debug: 0, config: { iceServers: getIceServers() } }); }
       catch (err) { setState('error', friendlyError(err)); return; }
       peer = p;
       connectTimer = setTimeout(() => {
@@ -250,7 +292,11 @@
     return { createRoom, joinRoom, reconnect, send, leave, on, getState: snapshot };
   }
 
-  const api = { createClient, parseRoomInput, isValidCode, getShareUrl, getRoomFromLocation, RECONNECT_GRACE_MS, STALE_TIMEOUT_MS };
+  const api = {
+    createClient, parseRoomInput, isValidCode, getShareUrl, getRoomFromLocation,
+    getTurnConfig, saveTurnConfig, isValidTurnUrl, getIceServers,
+    RECONNECT_GRACE_MS, STALE_TIMEOUT_MS,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CheckersOnline = api;
 })(typeof self !== 'undefined' ? self : this);

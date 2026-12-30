@@ -235,12 +235,24 @@
           <span id="onlinePing" class="ping-badge" hidden></span>
         </div>
 
+        <div id="onlineResumeBanner" class="rematch-prompt" hidden style="margin:0 0 12px">
+          <span>Active online match saved (<strong id="resumeRoomCode">------</strong>)</span>
+          <div class="btn-row">
+            <button id="resumeMatchBtn" class="btn-primary sm" type="button">Rejoin Match</button>
+            <button id="discardResumeBtn" class="btn-outline sm" type="button">Discard</button>
+          </div>
+        </div>
+
         <div id="onlineLobby">
           <button id="createRoomBtn" class="btn-primary btn-lg wide" type="button">＋ Create Online Room</button>
           <div class="divider"><span>or join with code</span></div>
           <div class="join-row">
             <input id="roomCodeInput" type="text" maxlength="120" placeholder="Code or invite link" autocomplete="off" spellcheck="false">
             <button id="joinRoomBtn" class="btn-secondary" type="button">Join</button>
+          </div>
+          <div id="openRoomsWrap" class="open-rooms-wrap" hidden>
+            <div class="divider"><span>open public rooms</span></div>
+            <div id="openRoomsList" class="replay-list"></div>
           </div>
         </div>
 
@@ -251,6 +263,13 @@
               <strong id="roomCodeDisplay">------</strong>
               <button id="copyCodeBtn" class="btn-outline sm" type="button">Copy</button>
             </div>
+          </div>
+          <div id="lobbyReadyBox" class="ready-box" hidden>
+            <div class="ready-row">
+              <span>You: <strong id="readyMeState">Not ready</strong></span>
+              <span>Opponent: <strong id="readyOppState">Waiting…</strong></span>
+            </div>
+            <button id="readyToggleBtn" class="btn-primary wide sm" type="button">Ready Up</button>
           </div>
           <div class="join-row">
             <input id="inviteLinkInput" type="text" readonly aria-label="Invite link">
@@ -271,6 +290,21 @@
           </div>
         </div>
         <p id="onlineError" class="inline-error" hidden></p>
+
+        <details class="turn-details">
+          <summary>Advanced Network (Optional TURN Relay)</summary>
+          <div class="turn-form">
+            <small class="view-sub">Only needed behind strict mobile/NAT firewalls. Leave blank to use free default STUN.</small>
+            <input id="turnUrlInput" type="text" placeholder="turn:relay.example.com:3478" autocomplete="off">
+            <input id="turnUserInput" type="text" placeholder="Username (optional)" autocomplete="off">
+            <input id="turnCredInput" type="password" placeholder="Credential / password (optional)" autocomplete="off">
+            <div class="btn-row">
+              <button id="saveTurnBtn" class="btn-secondary sm" type="button">Save TURN</button>
+              <button id="clearTurnBtn" class="btn-outline sm" type="button">Clear</button>
+            </div>
+            <p id="turnMsg" class="card-note"></p>
+          </div>
+        </details>
       </div>
 
       <div id="webApkPromo" class="card promo-card">
@@ -461,6 +495,14 @@
 
       <div id="disconnectBanner" class="disconnect-banner" hidden role="status" aria-live="polite"></div>
 
+      <div id="drawOfferBanner" class="draw-offer-banner" hidden role="status" aria-live="polite">
+        <span id="drawOfferText">Opponent offers a draw</span>
+        <div class="draw-offer-actions">
+          <button id="acceptDrawBtn" class="btn-primary sm" type="button">Accept</button>
+          <button id="declineDrawBtn" class="btn-outline sm" type="button">Decline</button>
+        </div>
+      </div>
+
       <div id="winnerBanner" class="winner-banner" hidden>
         <strong id="winnerBannerTitle">Victory!</strong>
         <span id="winnerBannerSub">Details</span>
@@ -500,6 +542,7 @@
         <button id="hintBtn" class="dock-btn accent" type="button"><span><svg class="ui-ico blood"><use href="#ico-hint"/></svg></span><small>Hint <em id="dockHintCount">3</em></small></button>
         <button id="flipBtn" class="dock-btn" type="button"><span><svg class="ui-ico"><use href="#ico-flip"/></svg></span><small>Flip</small></button>
         <button id="chatToggleBtn" class="dock-btn" type="button" hidden><span><svg class="ui-ico"><use href="#ico-chat"/></svg></span><small>Chat</small><i id="chatUnread" class="unread-dot" hidden></i></button>
+        <button id="drawOfferBtn" class="dock-btn" type="button" hidden><span>½</span><small>Draw</small></button>
         <button id="newBtn" class="dock-btn" type="button"><span><svg class="ui-ico"><use href="#ico-new"/></svg></span><small id="newBtnLbl">New</small></button>
         <button id="resignBtn" class="dock-btn danger" type="button"><span><svg class="ui-ico"><use href="#ico-forfeit"/></svg></span><small>Forfeit</small></button>
       </nav>

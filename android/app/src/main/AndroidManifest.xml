@@ -32,6 +32,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="bloodline" android:host="play" />
             </intent-filter>
+            <!-- Deep link support for Supabase OAuth / Magic Link callback -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="bloodline" android:host="auth" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

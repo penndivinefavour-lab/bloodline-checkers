@@ -91,15 +91,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        String target = START_URL;
-        Intent intent = getIntent();
-        if (intent != null && intent.getData() != null) {
-            String room = intent.getData().getQueryParameter("room");
-            if (room != null && !room.isEmpty()) {
-                target = START_URL + "?room=" + Uri.encode(room);
-            }
-        }
-        webView.loadUrl(target);
+        webView.loadUrl(resolveStartUrl(getIntent()));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = this::handleBackNavigation;
@@ -110,14 +102,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String resolveStartUrl(Intent intent) {
+        if (intent == null || intent.getData() == null) return START_URL;
+        Uri data = intent.getData();
+        String scheme = data.getScheme();
+        String host = data.getHost();
+        if ("bloodline".equals(scheme) && "auth".equals(host)) {
+            String fragment = data.getFragment();
+            if (fragment != null && !fragment.isEmpty()) {
+                return START_URL + "#" + fragment;
+            }
+            String query = data.getQuery();
+            if (query != null && !query.isEmpty()) {
+                return START_URL + "?" + query;
+            }
+        }
+        String room = data.getQueryParameter("room");
+        if (room != null && !room.isEmpty()) {
+            return START_URL + "?room=" + Uri.encode(room);
+        }
+        return START_URL;
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent != null && intent.getData() != null && webView != null) {
-            String room = intent.getData().getQueryParameter("room");
-            if (room != null && !room.isEmpty()) {
-                webView.loadUrl(START_URL + "?room=" + Uri.encode(room));
-            }
+            webView.loadUrl(resolveStartUrl(intent));
         }
     }
 
