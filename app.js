@@ -168,7 +168,8 @@
     const inGame = v === 'game';
     $('topBar').hidden = inGame; $('bottomNav').hidden = inGame;
     document.querySelectorAll('#bottomNav button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
-    if (v === 'home') renderHome();
+    if (v === 'home') { renderHome(); if (hero3d) hero3d.resume(); }
+    else if (hero3d) { hero3d.pause(); }
     if (v === 'levels') renderLevels();
     if (v === 'training') renderTraining();
     if (v === 'online') renderOnlineUI();

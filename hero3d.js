@@ -9,6 +9,8 @@
     if (!ctx) return null;
 
     let raf = 0;
+    let paused = false;
+    let destroyed = false;
     let t = 0;
     let tiltX = 0;       // target tilt from pointer (-1..1)
     let tiltY = 0;
@@ -17,7 +19,8 @@
     let styleMode = (opts && opts.pieceStyle) || 'resin';
     let uiMode = (opts && opts.uiMode) || 'dark';
     let dpr = Math.min(2, window.devicePixelRatio || 1);
-    let W = 320, H = 260;
+    let W = 0, H = 0;
+    let resizeObserver = null;
 
     // Ambient floating dust motes / embers
     const motes = [];
@@ -68,13 +71,27 @@
     }
 
     function resize() {
+      if (destroyed) return false;
       const rect = canvas.getBoundingClientRect();
-      W = Math.max(200, rect.width || 320);
-      H = Math.max(180, rect.height || 260);
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
+      if (rect.width < 10 || rect.height < 10) {
+        W = 0;
+        H = 0;
+        return false;
+      }
+      const nextW = rect.width;
+      const nextH = rect.height;
+      const nextDpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetPw = Math.round(nextW * nextDpr);
+      const targetPh = Math.round(nextH * nextDpr);
+      W = nextW;
+      H = nextH;
+      dpr = nextDpr;
+      if (canvas.width !== targetPw || canvas.height !== targetPh) {
+        canvas.width = targetPw;
+        canvas.height = targetPh;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return true;
     }
 
     function drawCrown(cx, cy, rx, ry, rotAngle, color) {
@@ -105,7 +122,23 @@
       ctx.restore();
     }
 
+    function scheduleNextFrame() {
+      if (raf || paused || destroyed || document.hidden) return;
+      raf = requestAnimationFrame(tick);
+    }
+
+    function stopLoop() {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    }
+
     function drawFrame() {
+      if (destroyed) return;
+      if (W < 10 || H < 10) {
+        if (!resize()) return;
+      }
       t += 0.016;
       curTiltX += (tiltX - curTiltX) * 0.08;
       curTiltY += (tiltY - curTiltY) * 0.08;
@@ -227,12 +260,51 @@
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx * 0.96, ry * 0.96, 0, Math.PI * 1.05, Math.PI * 1.72);
       ctx.stroke();
+    }
 
-      raf = requestAnimationFrame(drawFrame);
+    function tick() {
+      raf = 0;
+      if (paused || destroyed || document.hidden) return;
+      if (W < 10 || H < 10) {
+        if (!resize()) return;
+      }
+      drawFrame();
+      scheduleNextFrame();
+    }
+
+    function pause() {
+      paused = true;
+      stopLoop();
+    }
+
+    function resume() {
+      if (destroyed) return;
+      paused = false;
+      if (document.hidden) return;
+      if (resize()) {
+        drawFrame();
+        scheduleNextFrame();
+      }
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden) stopLoop();
+      else if (!paused && !destroyed && resize()) {
+        drawFrame();
+        scheduleNextFrame();
+      }
+    }
+
+    function onWindowResize() {
+      if (!paused && !destroyed && resize()) {
+        drawFrame();
+      }
     }
 
     function onMove(ev) {
+      if (paused || W < 10 || H < 10) return;
       const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
       const pt = ev.touches ? ev.touches[0] : ev;
       if (!pt) return;
       tiltX = Math.max(-1, Math.min(1, ((pt.clientX - rect.left) / rect.width - 0.5) * 2));
@@ -240,20 +312,49 @@
     }
     function onLeave() { tiltX = 0; tiltY = 0; }
 
-    resize();
-    window.addEventListener('resize', resize);
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(() => {
+        if (destroyed) return;
+        const ok = resize();
+        if (ok && !paused && !document.hidden) {
+          drawFrame();
+          scheduleNextFrame();
+        }
+      });
+      resizeObserver.observe(canvas);
+    }
+
+    window.addEventListener('resize', onWindowResize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pointermove', onMove, { passive: true });
     canvas.addEventListener('pointerleave', onLeave);
-    drawFrame();
+
+    if (resize() && !document.hidden) {
+      drawFrame();
+      scheduleNextFrame();
+    }
 
     return {
       setStyle(nextStyle, nextUiMode) {
         if (nextStyle) styleMode = nextStyle;
         if (nextUiMode) uiMode = nextUiMode;
+        if (!paused && !destroyed && W >= 10 && H >= 10) drawFrame();
       },
+      resize() {
+        const ok = resize();
+        if (ok && !paused && !destroyed && !document.hidden) drawFrame();
+        return ok;
+      },
+      pause,
+      resume,
+      isRunning() { return raf !== 0 && !paused && !destroyed; },
+      getSize() { return { cssW: W, cssH: H, bufW: canvas.width, bufH: canvas.height, dpr }; },
       destroy() {
-        cancelAnimationFrame(raf);
-        window.removeEventListener('resize', resize);
+        destroyed = true;
+        stopLoop();
+        if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
+        window.removeEventListener('resize', onWindowResize);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         window.removeEventListener('pointermove', onMove);
         canvas.removeEventListener('pointerleave', onLeave);
       },
