@@ -66,9 +66,11 @@
   let puzzleSolvedNow = false;
 
   // Online
+  const RECONNECT_GRACE_MS = (Online && Online.RECONNECT_GRACE_MS) || 15000;
   let mySide = RED, oppName = 'Opponent', hostStartsAs = RED;
   let netState = { state: 'idle', role: null, code: '', error: '', ping: null, shareUrl: '', connected: false };
   let rematchRequestedByMe = false, rematchRequestedByOpp = false;
+  let disconnectTimer = null, disconnectInterval = null, disconnectDeadline = 0;
   const net = Online ? Online.createClient() : null;
 
   // Replay Viewer
@@ -590,23 +592,63 @@
 
   /* ==================== TIMER ==================== */
   function stopTimer() { if (timerHandle) { clearInterval(timerHandle); timerHandle = null; } $('turnTimer').hidden = true; $('turnTimer').classList.remove('warn'); }
-  function startTimer() {
+  function startTimer(resumeSec) {
     stopTimer();
-    if (!timerSec || winner || mode === 'puzzle' || mode === 'lesson' || (mode === 'online' && !netState.connected)) return;
-    remainingSec = timerSec; $('turnTimer').hidden = false;
+    if (!timerSec || winner || disconnectTimer || mode === 'puzzle' || mode === 'lesson' || (mode === 'online' && !netState.connected)) return;
+    remainingSec = (typeof resumeSec === 'number' && resumeSec > 0) ? Math.min(timerSec, resumeSec) : timerSec;
+    $('turnTimer').hidden = false;
     $('turnTimer').textContent = Math.floor(remainingSec / 60) + ':' + String(remainingSec % 60).padStart(2, '0');
     timerHandle = setInterval(() => {
-      if (winner || (mode === 'online' && !netState.connected)) { stopTimer(); return; }
+      if (winner || disconnectTimer || (mode === 'online' && !netState.connected)) { stopTimer(); return; }
       remainingSec--;
       $('turnTimer').textContent = Math.floor(Math.max(0, remainingSec) / 60) + ':' + String(Math.max(0, remainingSec) % 60).padStart(2, '0');
       $('turnTimer').classList.toggle('warn', remainingSec <= 5);
       if (remainingSec <= 5 && remainingSec > 0 && isMyTurn()) snd.tick();
       if (remainingSec <= 0) {
         stopTimer(); if (mode === 'online' && turn !== mySide) return;
-        if (mode === 'online' && net && netState.connected) net.send({ type: 'timeout', side: turn });
+        if (mode === 'online' && net && netState.connected) net.send({ type: 'timeout', side: turn, seq: history.length });
         declareWinner(E.opponent(turn), 'timeout', true);
       }
     }, 1000);
+  }
+
+  /* ==================== RECONNECT GRACE PERIOD ==================== */
+  function updateDisconnectBanner() {
+    const el = $('disconnectBanner');
+    if (!disconnectTimer) { if (el) el.hidden = true; return; }
+    const left = Math.max(0, Math.ceil((disconnectDeadline - Date.now()) / 1000));
+    const msg = 'Connection interrupted — waiting ' + left + 's to reconnect…';
+    if (el) { el.textContent = msg; el.hidden = false; }
+    if (activeView === 'online') $('onlineStatusText').textContent = msg;
+    if (activeView === 'game' && !winner) $('statusText').textContent = 'Waiting ' + left + 's…';
+  }
+  function clearDisconnectGrace(recovered) {
+    if (disconnectTimer) { clearTimeout(disconnectTimer); disconnectTimer = null; }
+    if (disconnectInterval) { clearInterval(disconnectInterval); disconnectInterval = null; }
+    disconnectDeadline = 0;
+    const el = $('disconnectBanner'); if (el) el.hidden = true;
+    if (recovered && mode === 'online' && !winner) {
+      showToast('Reconnected! Resuming match.');
+      startTimer(remainingSec > 0 ? remainingSec : undefined);
+      if (activeView === 'game') renderGame();
+      if (activeView === 'online') renderOnlineUI();
+    }
+  }
+  function startDisconnectGrace(reason) {
+    if (mode !== 'online' || winner || disconnectTimer) return;
+    stopTimer();
+    disconnectDeadline = Date.now() + RECONNECT_GRACE_MS;
+    const secs = Math.ceil(RECONNECT_GRACE_MS / 1000);
+    showToast((reason === 'timeout' ? 'Opponent connection stalled' : 'Opponent disconnected') + ' — waiting ' + secs + 's to reconnect…', 3500);
+    disconnectTimer = setTimeout(() => {
+      clearDisconnectGrace(false);
+      if (mode === 'online' && !winner) {
+        showToast('Opponent failed to reconnect — You win by forfeit!', 4000);
+        declareWinner(mySide, 'opponent-left', true);
+      }
+    }, RECONNECT_GRACE_MS);
+    disconnectInterval = setInterval(updateDisconnectBanner, 1000);
+    updateDisconnectBanner();
   }
 
   /* ==================== RENDER GAME ==================== */
@@ -714,6 +756,7 @@
   }
 
   function declareWinner(w, reason, playAudio) {
+    clearDisconnectGrace(false);
     stopTimer(); winner = w; winReason = reason; winnerDismissed = false;
     selected = null; chain = null; legalCache = []; hintMove = null; activeAbility = null; busy = false;
     lastMatchRewards = null;
@@ -794,7 +837,9 @@
         return;
       }
 
-      if (mode === 'online' && !isRemote && net?.getState().connected) net.send({ type: 'move', move });
+      if (mode === 'online' && !isRemote && net?.getState().connected) {
+        net.send({ type: 'move', seq: history.length, hash: E.positionKey(board, E.opponent(mover)), move });
+      }
       if (checkWinner(rep)) return;
       turn = E.opponent(mover); startTimer(); renderGame();
       if ((mode === 'ai' || mode === 'campaign') && turn === IVORY) requestWorker('move', IVORY, level);
@@ -806,9 +851,18 @@
     if (activeAbility) {
       const v = board[idx], bk = bloodKey(turn);
       if (!v || E.sideOf(v) !== turn) { activeAbility = null; renderGame(); return; }
-      if (activeAbility === 'shield' && blood[bk] >= 1) { blood[bk]--; shields[bk] = idx; activeAbility = null; snd.shield(); spawnRing(idx, '#78DCFF'); spawnFloat(idx, 'SHIELDED!', '#A8E8FF'); if (mode === 'online') net.send({ type: 'ability', kind: 'shield', side: turn, idx }); renderGame(); }
-      else if (activeAbility === 'eclipse' && !E.isKing(v) && ((turn === RED && (idx >> 3) <= 3) || (turn === IVORY && (idx >> 3) >= 4)) && blood[bk] >= 3) { blood[bk] -= 3; board[idx] = turn * 2; activeAbility = null; snd.eclipse(); shakeBoard(); syncPieces(); if (mode === 'online') net.send({ type: 'ability', kind: 'eclipse', side: turn, idx }); renderGame(); }
-      else { snd.error(); showToast('Not eligible for that power.'); }
+      const check = E.validateAbility(board, ruleset, blood, shields, turn, turn, activeAbility, idx);
+      if (!check.ok) { snd.error(); showToast('Not eligible for that power.'); return; }
+      const kind = activeAbility;
+      if (kind === 'shield') {
+        blood[bk]--; shields[bk] = idx; activeAbility = null; snd.shield(); spawnRing(idx, '#78DCFF'); spawnFloat(idx, 'SHIELDED!', '#A8E8FF');
+      } else {
+        blood[bk] -= 3; board[idx] = turn * 2; activeAbility = null; snd.eclipse(); shakeBoard(); syncPieces();
+      }
+      if (mode === 'online' && net && netState.connected) {
+        net.send({ type: 'ability', kind, side: turn, idx, seq: history.length, hash: E.positionKey(board, turn) });
+      }
+      renderGame();
       return;
     }
     const side = turn, shielded = activeShieldedFor(side), v = board[idx];
@@ -907,17 +961,35 @@
     const log = $('chatLog'); log.appendChild(d); log.scrollTop = log.scrollHeight;
     if (!isMe) { $('chatUnread').hidden = false; chatPop.textContent = sender + ': ' + text; chatPop.hidden = false; clearTimeout(chatPopTimer); chatPopTimer = setTimeout(() => { chatPop.hidden = true; }, 3200); snd.notify(); }
   }
-  const serializeState = () => ({ board: Array.from(board), turn, winner, winReason, lastMove, history, capturedByRed, capturedByIvory, blood, shields, ruleset, timerSec, hostSide: hostStartsAs, quietHalfMoves });
+  const serializeState = () => ({
+    board: Array.from(board), turn, winner, winReason, lastMove, history,
+    capturedByRed, capturedByIvory, blood, shields, ruleset, timerSec,
+    remainingSec, hostSide: hostStartsAs, quietHalfMoves,
+    seq: history.length, hash: E.positionKey(board, turn),
+  });
+  function requestOrSendSync() {
+    if (!net || !netState.connected) return;
+    net.send(netState.role === 'guest' ? { type: 'sync_request', seq: history.length } : { type: 'state_sync', state: serializeState() });
+  }
   function applyState(s) {
-    if (!s || !Array.isArray(s.board)) return;
+    if (!s || !Array.isArray(s.board) || s.board.length !== 64) return false;
+    const nextBoard = new Int8Array(s.board);
+    const nextTurn = s.turn === IVORY ? IVORY : RED;
+    if (typeof s.hash === 'string' && s.hash && E.positionKey(nextBoard, nextTurn) !== s.hash) {
+      console.warn('Rejected state_sync with mismatched board hash');
+      return false;
+    }
     animToken++; requestId++; pendingRequest = null; busy = false;
-    board = new Int8Array(s.board); turn = s.turn === IVORY ? IVORY : RED; winner = s.winner || 0; winReason = s.winReason || ''; winnerDismissed = false;
-    lastMove = s.lastMove || null; history = s.history || []; capturedByRed = s.capturedByRed || []; capturedByIvory = s.capturedByIvory || [];
+    board = nextBoard; turn = nextTurn; winner = s.winner || 0; winReason = s.winReason || ''; winnerDismissed = false;
+    lastMove = s.lastMove || null; history = Array.isArray(s.history) ? s.history : []; capturedByRed = Array.isArray(s.capturedByRed) ? s.capturedByRed : []; capturedByIvory = Array.isArray(s.capturedByIvory) ? s.capturedByIvory : [];
     blood = s.blood || { red: 0, ivory: 0 }; shields = s.shields || { red: -1, ivory: -1 };
     if (s.ruleset) { ruleset = s.ruleset; playClass = s.ruleset === 'bloodmoon' ? 'bloodmoon' : (s.timerSec > 0 ? 'blitz' : 'classic'); }
     if (typeof s.timerSec === 'number') timerSec = s.timerSec;
     if (typeof s.hostSide === 'number' && netState.role === 'guest') { mySide = E.opponent(s.hostSide); flipped = mySide === IVORY; }
-    quietHalfMoves = s.quietHalfMoves || 0; resetRepetition(); buildBoardDOM(); rebuildPieces(); startTimer(); renderGame();
+    quietHalfMoves = s.quietHalfMoves || 0; resetRepetition(); buildBoardDOM(); rebuildPieces();
+    startTimer(typeof s.remainingSec === 'number' && s.remainingSec > 0 ? s.remainingSec : undefined);
+    renderGame();
+    return true;
   }
 
   if (net) {
@@ -925,36 +997,113 @@
       const was = netState.connected; netState = st;
       if (st.state === 'waiting') { hostStartsAs = RED; mySide = RED; flipped = false; }
       else if (st.state === 'connecting') { mySide = IVORY; flipped = true; }
+      else if (st.state === 'reconnecting' && mode === 'online' && history.length && !winner) {
+        startDisconnectGrace('reconnecting');
+      }
       else if (st.state === 'connected' && !was) {
-        snd.notify(); net.send({ type: 'hello', name: profile.name || 'Player' }); mode = 'online';
-        if (st.role === 'host') { mySide = hostStartsAs; flipped = mySide === IVORY; if (history.length && !winner) net.send({ type: 'state_sync', state: serializeState() }); else { resetBoardState(); net.send({ type: 'start', state: serializeState() }); } }
-        showView('game'); showToast('Online match started!');
+        const wasMidMatch = history.length > 0 && !winner;
+        const wasGrace = !!disconnectTimer;
+        clearDisconnectGrace(wasGrace);
+        snd.notify();
+        net.send({ type: 'hello', name: profile.name || 'Player', seq: history.length });
+        mode = 'online';
+        if (st.role === 'host') {
+          mySide = hostStartsAs; flipped = mySide === IVORY;
+          if (wasMidMatch) net.send({ type: 'state_sync', state: serializeState() });
+          else { resetBoardState(); net.send({ type: 'start', state: serializeState() }); }
+        }
+        if (!wasGrace) { showView('game'); showToast('Online match started!'); }
+        else if (activeView === 'online') { renderOnlineUI(); }
       }
       if (activeView === 'online') renderOnlineUI(); if (activeView === 'game') renderGame();
     });
     net.on('message', (msg) => {
-      if (!msg) return;
-      if (msg.type === 'hello' && msg.name) { oppName = String(msg.name).slice(0, 18); renderGame(); renderOnlineUI(); }
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'hello' && msg.name) {
+        oppName = String(msg.name).slice(0, 18);
+        if (disconnectTimer) clearDisconnectGrace(true);
+        renderGame(); renderOnlineUI();
+      }
       else if (msg.type === 'chat' && msg.text) appendChat(String(msg.name || oppName).slice(0, 18), String(msg.text).slice(0, 100), false);
-      else if (msg.type === 'start' || msg.type === 'state_sync') { applyState(msg.state); rematchRequestedByMe = false; rematchRequestedByOpp = false; showView('game'); }
-      else if (msg.type === 'move' && !winner && turn !== mySide) {
-        const key = (msg.move?.path || []).join(',');
+      else if (msg.type === 'start' || msg.type === 'state_sync') {
+        if (applyState(msg.state)) {
+          if (disconnectTimer) clearDisconnectGrace(true);
+          rematchRequestedByMe = false; rematchRequestedByOpp = false;
+          if (msg.type === 'start' || activeView === 'online') showView('game');
+        } else if (netState.role === 'guest') {
+          net.send({ type: 'sync_request', seq: history.length });
+        }
+      }
+      else if (msg.type === 'move') {
+        if (mode !== 'online' || winner) return;
+        if (!msg.move || !Array.isArray(msg.move.path) || msg.move.path.length < 2) { requestOrSendSync(); return; }
+        const expectedSeq = history.length + 1;
+        if (typeof msg.seq === 'number') {
+          if (msg.seq <= history.length) return; // stale or duplicate move
+          if (msg.seq > expectedSeq) { requestOrSendSync(); return; } // out-of-order gap
+        }
+        if (turn === mySide) { requestOrSendSync(); return; }
+        const key = msg.move.path.join(',');
         const m = E.legalMoves(board, turn, undefined, activeShieldedFor(turn)).find((x) => x.path.join(',') === key);
-        if (m) doLocalMove(m, 0, null, true); else net.send(netState.role === 'guest' ? { type: 'sync_request' } : { type: 'state_sync', state: serializeState() });
-      } else if (msg.type === 'ability' && ruleset === 'bloodmoon') {
-        const s = msg.side === IVORY ? IVORY : RED, bk = bloodKey(s);
-        if (msg.kind === 'shield' && blood[bk] >= 1) { blood[bk]--; shields[bk] = msg.idx; snd.shield(); spawnRing(msg.idx, '#78DCFF'); renderGame(); }
-        if (msg.kind === 'eclipse' && blood[bk] >= 3) { blood[bk] -= 3; board[msg.idx] = s * 2; snd.eclipse(); syncPieces(); renderGame(); }
+        if (!m) { requestOrSendSync(); return; }
+        if (typeof msg.hash === 'string' && msg.hash) {
+          const expectedHash = E.positionKey(E.applyMove(board, m), E.opponent(turn));
+          if (expectedHash !== msg.hash) {
+            console.warn('Rejected remote move with mismatched state hash');
+            requestOrSendSync();
+            return;
+          }
+        }
+        if (disconnectTimer) clearDisconnectGrace(true);
+        doLocalMove(m, 0, null, true);
+      } else if (msg.type === 'ability') {
+        if (mode !== 'online' || winner) return;
+        if (typeof msg.seq === 'number' && msg.seq !== history.length) {
+          console.warn('Rejected remote ability due to seq mismatch', msg.seq, history.length);
+          requestOrSendSync();
+          return;
+        }
+        const s = msg.side === IVORY ? IVORY : (msg.side === RED ? RED : 0);
+        if (s === mySide) {
+          console.warn('Rejected remote ability targeting local player side');
+          requestOrSendSync();
+          return;
+        }
+        const check = E.validateAbility(board, ruleset, blood, shields, s, turn, msg.kind, msg.idx);
+        if (!check.ok) {
+          console.warn('Rejected invalid remote ability:', check.reason, msg);
+          requestOrSendSync();
+          return;
+        }
+        const bk = bloodKey(s);
+        if (msg.kind === 'shield') { blood[bk]--; shields[bk] = msg.idx; snd.shield(); spawnRing(msg.idx, '#78DCFF'); spawnFloat(msg.idx, 'SHIELDED!', '#A8E8FF'); renderGame(); }
+        else if (msg.kind === 'eclipse') { blood[bk] -= 3; board[msg.idx] = s * 2; snd.eclipse(); shakeBoard(); syncPieces(); renderGame(); }
       } else if (msg.type === 'sync_request' && netState.role === 'host') net.send({ type: 'state_sync', state: serializeState() });
-      else if (msg.type === 'player_left' || msg.type === 'opponent_left') {
-        if (mode === 'online' && !winner && activeView === 'game') {
+      else if (msg.type === 'opponent_disconnected') {
+        if (mode === 'online' && !winner) startDisconnectGrace(msg.reason);
+      } else if (msg.type === 'player_left' || (msg.type === 'opponent_left' && (msg.reason === 'left' || msg.reason === 'explicit'))) {
+        // Explicit departure declares forfeit immediately in EVERY view (never dropped when away from game view!)
+        if (mode === 'online' && !winner) {
+          clearDisconnectGrace(false);
           showToast('Opponent left the game — You win by forfeit!', 3800);
           declareWinner(mySide, 'opponent-left', true);
         }
-      } else if (msg.type === 'resign' && !winner) {
+      } else if (msg.type === 'opponent_left') {
+        // Legacy fallback for unexpected disconnects uses grace period instead of instant forfeit
+        if (mode === 'online' && !winner) startDisconnectGrace(msg.reason);
+      } else if (msg.type === 'resign' && mode === 'online' && !winner) {
+        const s = msg.side === IVORY ? IVORY : (msg.side === RED ? RED : E.opponent(mySide));
+        if (s === mySide) return;
+        clearDisconnectGrace(false);
         showToast('Opponent forfeited!', 3200);
-        declareWinner(E.opponent(msg.side === IVORY ? IVORY : RED), 'resign', true);
-      } else if (msg.type === 'timeout' && !winner) declareWinner(E.opponent(msg.side === IVORY ? IVORY : RED), 'timeout', true);
+        declareWinner(E.opponent(s), 'resign', true);
+      } else if (msg.type === 'timeout' && mode === 'online' && !winner && timerSec > 0) {
+        if (typeof msg.seq === 'number' && msg.seq !== history.length) return; // stale timeout
+        const s = msg.side === IVORY ? IVORY : (msg.side === RED ? RED : 0);
+        if (s !== turn || s === mySide) return;
+        clearDisconnectGrace(false);
+        declareWinner(E.opponent(s), 'timeout', true);
+      }
       else if (msg.type === 'rematch_request') { rematchRequestedByOpp = true; snd.notify(); showToast('Opponent wants a rematch!'); renderGame(); renderOnlineUI(); }
       else if (msg.type === 'rematch_accept' && netState.role === 'host') { hostStartsAs = E.opponent(hostStartsAs); mySide = hostStartsAs; flipped = mySide === IVORY; resetBoardState(); net.send({ type: 'start', state: serializeState() }); }
       else if (msg.type === 'rematch_decline') { rematchRequestedByMe = false; showToast('Rematch declined.'); renderGame(); }
@@ -962,6 +1111,7 @@
   }
 
   function resetBoardState() {
+    clearDisconnectGrace(false);
     animToken++; requestId++; pendingRequest = null; busy = false; stopTimer();
     board = E.initialBoard(); turn = RED; winner = 0; winReason = ''; winnerDismissed = false;
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null; activeAbility = null;
@@ -1049,7 +1199,12 @@
   // Game actions
   $('gameBackBtn').addEventListener('click', () => {
     if (mode === 'online' && netState.connected && !winner && !window.confirm('Leave this online match? Your opponent will win by forfeit.')) return;
-    if (mode === 'online' && netState.connected) net.send({ type: 'player_left' });
+    if (mode === 'online' && netState.connected && !winner) {
+      clearDisconnectGrace(false);
+      net.send({ type: 'player_left', reason: 'left', seq: history.length });
+      declareWinner(mySide === RED ? IVORY : RED, 'resign', false);
+      net.leave();
+    }
     stopTimer(); showView(mode === 'campaign' ? 'levels' : (mode === 'puzzle' || mode === 'lesson' ? 'training' : (mode === 'online' ? 'online' : 'home')));
   });
   $('undoBtn').addEventListener('click', () => {
@@ -1098,7 +1253,7 @@
   $('shareLinkBtn').addEventListener('click', () => navigator.share?.({ title: 'Play Bloodline Checkers!', text: 'Room ' + netState.code, url: netState.shareUrl }).catch(() => {}));
   $('reconnectBtn').addEventListener('click', () => net?.reconnect());
   $('returnToMatchBtn').addEventListener('click', () => showView('game'));
-  $('leaveRoomBtn').addEventListener('click', () => { net?.leave(); renderOnlineUI(); });
+  $('leaveRoomBtn').addEventListener('click', () => { clearDisconnectGrace(false); net?.leave(); renderOnlineUI(); });
   $('acceptRematchBtn').addEventListener('click', handleRematch);
   $('declineRematchBtn').addEventListener('click', () => { rematchRequestedByOpp = false; net?.send({ type: 'rematch_decline' }); renderOnlineUI(); });
 

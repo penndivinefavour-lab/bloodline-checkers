@@ -10,6 +10,7 @@
   const CONNECT_TIMEOUT_MS = 18000;
   const PING_INTERVAL_MS = 3000;
   const STALE_TIMEOUT_MS = 10000;
+  const RECONNECT_GRACE_MS = 15000;
   const MAX_RECONNECT_ATTEMPTS = 4;
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -59,7 +60,7 @@
     const listeners = { status: [], message: [] };
     let peer = null, conn = null;
     let state = 'idle', role = null, code = '', errorMsg = '';
-    let pingMs = null, lastPongAt = 0;
+    let pingMs = null, lastPongAt = 0, staleEmitted = false;
     let pingTimer = null, connectTimer = null, reconnectTimer = null;
     let reconnectAttempts = 0, closedByUser = false;
 
@@ -86,12 +87,14 @@
 
     function startPing() {
       lastPongAt = Date.now();
+      staleEmitted = false;
       if (pingTimer) clearInterval(pingTimer);
       pingTimer = setInterval(() => {
         if (!conn || !conn.open) return;
         send({ type: 'ping', t: Date.now() });
-        if (Date.now() - lastPongAt > STALE_TIMEOUT_MS) {
-          emit('message', { type: 'opponent_left', reason: 'timeout' });
+        if (!staleEmitted && Date.now() - lastPongAt > STALE_TIMEOUT_MS) {
+          staleEmitted = true;
+          emit('message', { type: 'opponent_disconnected', reason: 'timeout' });
         }
       }, PING_INTERVAL_MS);
     }
@@ -108,7 +111,7 @@
     function scheduleGuestReconnect() {
       if (closedByUser || role !== 'guest' || !code) return;
       if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-        emit('message', { type: 'opponent_left', reason: 'disconnect' });
+        emit('message', { type: 'opponent_disconnected', reason: 'reconnect_failed' });
         setState('disconnected', 'Connection lost. Tap Reconnect.');
         return;
       }
@@ -120,28 +123,33 @@
     function bindConnection(c) {
       conn = c;
       c.on('open', () => {
+        if (conn !== c) return;
         clearTimeout(connectTimer); clearTimeout(reconnectTimer);
         connectTimer = null; reconnectTimer = null; reconnectAttempts = 0;
+        staleEmitted = false;
         startPing();
         setState('connected');
       });
       c.on('data', (raw) => {
-        if (!raw || typeof raw !== 'object') return;
+        if (conn !== c || !raw || typeof raw !== 'object') return;
         lastPongAt = Date.now();
+        staleEmitted = false;
         if (raw.type === 'ping') { send({ type: 'pong', t: raw.t }); return; }
         if (raw.type === 'pong' && typeof raw.t === 'number') { pingMs = Math.max(0, Date.now() - raw.t); emit('status', snapshot()); return; }
         if (raw.type === 'room_full') { closedByUser = true; teardownPeer(); setState('error', 'That room already has two players.'); return; }
         emit('message', raw);
       });
       c.on('close', () => {
+        if (conn !== c) return;
         if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
         pingMs = null; conn = null;
         if (closedByUser) return;
-        emit('message', { type: 'opponent_left', reason: 'left' });
-        if (role === 'host' && peer && !peer.destroyed) setState('disconnected', 'Opponent left the game.');
+        emit('message', { type: 'opponent_disconnected', reason: 'disconnect' });
+        if (role === 'host' && peer && !peer.destroyed) setState('disconnected', 'Opponent disconnected — waiting to reconnect…');
         else scheduleGuestReconnect();
       });
       c.on('error', (err) => {
+        if (conn !== c) return;
         if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
         if (closedByUser) return;
         if (role === 'guest' && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) scheduleGuestReconnect();
@@ -151,7 +159,7 @@
 
     // Notify opponent cleanly if user closes tab / refreshes / navigates away
     if (typeof window !== 'undefined') {
-      const notifyLeave = () => { if (conn && conn.open) send({ type: 'player_left' }); };
+      const notifyLeave = () => { if (conn && conn.open) send({ type: 'player_left', reason: 'left' }); };
       window.addEventListener('pagehide', notifyLeave);
       window.addEventListener('beforeunload', notifyLeave);
     }
@@ -172,7 +180,12 @@
       p.on('open', () => { if (peer === p) setState('waiting'); });
       p.on('connection', (inc) => {
         if (peer !== p) return;
-        if (conn && conn.open) { inc.on('open', () => { try { inc.send({ type: 'room_full' }); } catch (_) {} setTimeout(() => { try { inc.close(); } catch (_) {} }, 250); }); return; }
+        const activeAlive = conn && conn.open && !staleEmitted && (Date.now() - lastPongAt <= STALE_TIMEOUT_MS);
+        if (activeAlive) {
+          inc.on('open', () => { try { inc.send({ type: 'room_full' }); } catch (_) {} setTimeout(() => { try { inc.close(); } catch (_) {} }, 250); });
+          return;
+        }
+        if (conn) { try { conn.close(); } catch (_) {} conn = null; }
         bindConnection(inc);
       });
       p.on('disconnected', () => { if (!closedByUser && peer === p && !(conn && conn.open)) { try { p.reconnect(); } catch (_) {} } });
@@ -224,7 +237,7 @@
     }
 
     function leave() {
-      if (conn && conn.open) send({ type: 'player_left' });
+      if (conn && conn.open) send({ type: 'player_left', reason: 'left' });
       closedByUser = true; reconnectAttempts = 0; teardownPeer();
       role = null; code = ''; setState('idle');
     }
@@ -237,7 +250,7 @@
     return { createRoom, joinRoom, reconnect, send, leave, on, getState: snapshot };
   }
 
-  const api = { createClient, parseRoomInput, isValidCode, getShareUrl, getRoomFromLocation };
+  const api = { createClient, parseRoomInput, isValidCode, getShareUrl, getRoomFromLocation, RECONNECT_GRACE_MS, STALE_TIMEOUT_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CheckersOnline = api;
 })(typeof self !== 'undefined' ? self : this);
