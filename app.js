@@ -1280,6 +1280,28 @@
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; $('installBtn').hidden = false; });
   $('installBtn').addEventListener('click', async () => { if (deferredPrompt) { deferredPrompt.prompt(); try { await deferredPrompt.userChoice; } catch (_) {} deferredPrompt = null; $('installBtn').hidden = true; } });
 
+  // Android / Web back-navigation & lifecycle hooks (used by MainActivity OnBackInvokedCallback)
+  window.bloodlineHandleBack = function () {
+    const openModals = document.querySelectorAll('.modal:not([hidden])');
+    if (openModals.length) {
+      const top = openModals[openModals.length - 1];
+      if (top.id === 'winnerModal') winnerDismissed = true;
+      top.hidden = true;
+      return 'handled';
+    }
+    if (activeView === 'game') {
+      $('gameBackBtn').click();
+      return 'handled';
+    }
+    if (activeView !== 'home') {
+      showView('home');
+      return 'handled';
+    }
+    return 'exit';
+  };
+  window.bloodlineOnPause = function () { if (hero3d) hero3d.pause(); };
+  window.bloodlineOnResume = function () { if (activeView === 'home' && hero3d) hero3d.resume(); };
+
   // Startup
   initSupabase();
   const urlRoom = Online ? Online.getRoomFromLocation() : '';

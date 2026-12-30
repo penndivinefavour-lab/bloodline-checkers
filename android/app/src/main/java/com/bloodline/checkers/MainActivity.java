@@ -17,11 +17,14 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import androidx.webkit.WebViewAssetLoader;
 
 public class MainActivity extends Activity {
     private static final String START_URL = "https://appassets.androidplatform.net/assets/www/index.html";
     private WebView webView;
+    private OnBackInvokedCallback backInvokedCallback;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -97,6 +100,14 @@ public class MainActivity extends Activity {
             }
         }
         webView.loadUrl(target);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback = this::handleBackNavigation;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    backInvokedCallback
+            );
+        }
     }
 
     @Override
@@ -110,36 +121,59 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override
-    public void onBackPressed() {
+    private void handleBackNavigation() {
         if (webView == null) {
-            super.onBackPressed();
+            finish();
             return;
         }
         webView.evaluateJavascript(
-                "(function(){var m=document.querySelector('.modal:not([hidden])');if(m){m.hidden=true;return 'closed';}return 'exit';})()",
+                "(function(){if(typeof window.bloodlineHandleBack==='function')return window.bloodlineHandleBack();var m=document.querySelectorAll('.modal:not([hidden])');if(m.length){m[m.length-1].hidden=true;return 'handled';}return 'exit';})()",
                 value -> {
-                    if (!"\"closed\"".equals(value)) {
-                        runOnUiThread(MainActivity.super::onBackPressed);
+                    if ("\"exit\"".equals(value) || value == null || "null".equals(value)) {
+                        runOnUiThread(() -> {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                finish();
+                            } else {
+                                MainActivity.super.onBackPressed();
+                            }
+                        });
                     }
                 }
         );
     }
 
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        handleBackNavigation();
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
-        if (webView != null) webView.onPause();
+        if (webView != null) {
+            webView.evaluateJavascript("if(typeof window.bloodlineOnPause==='function')window.bloodlineOnPause();", null);
+            webView.onPause();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (webView != null) webView.onResume();
+        if (webView != null) {
+            webView.onResume();
+            webView.evaluateJavascript("if(typeof window.bloodlineOnResume==='function')window.bloodlineOnResume();", null);
+        }
     }
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
+            try {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
+            } catch (Exception ignored) {}
+            backInvokedCallback = null;
+        }
         if (webView != null) {
             webView.destroy();
             webView = null;
