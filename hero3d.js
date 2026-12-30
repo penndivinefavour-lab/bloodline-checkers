@@ -39,34 +39,34 @@
     function paletteFor() {
       if (styleMode === 'crimson') {
         return {
-          topA: '#FF7D8A', topB: '#C92C40', topC: '#6B0F1E',
-          sideDark: '#470813', sideMid: '#9B1F32', sideLight: '#E85A6C',
-          rim: '#F7D29B', glowA: 'rgba(214,59,78,0.48)', glowB: 'rgba(255,160,76,0.32)',
-          crownFill: '#FFE49E',
+          topA: '#FF8695', topB: '#D42C44', topC: '#6B0D1D',
+          sideDark: '#420610', sideMid: '#9B1A2E', sideLight: '#E8566A',
+          rim: '#F4D4A0', glowA: 'rgba(212,44,68,0.45)', glowB: 'rgba(232,196,139,0.28)',
+          crownFill: '#FFF0C2', rimBounce: '#E8C48B',
         };
       }
       if (styleMode === 'stone') {
         return {
-          topA: '#7A7298', topB: '#332C4A', topC: '#130F21',
-          sideDark: '#0B0814', sideMid: '#262038', sideLight: '#5C5478',
-          rim: '#C9B8FF', glowA: 'rgba(123,47,247,0.42)', glowB: 'rgba(255,120,30,0.32)',
-          crownFill: '#FFD594',
+          topA: '#8E7D82', topB: '#3A2830', topC: '#150A0E',
+          sideDark: '#0C0508', sideMid: '#2D1D24', sideLight: '#6B555E',
+          rim: '#E8C48B', glowA: 'rgba(180,31,57,0.38)', glowB: 'rgba(232,196,139,0.24)',
+          crownFill: '#F6D99C', rimBounce: '#D49A5A',
         };
       }
       if (styleMode === 'rune') {
         return {
           topA: '#E7C8FF', topB: '#6E26D9', topC: '#230C4F',
           sideDark: '#160734', sideMid: '#4D189E', sideLight: '#A86BFF',
-          rim: '#FFD27A', glowA: 'rgba(123,47,247,0.52)', glowB: 'rgba(255,175,60,0.38)',
-          crownFill: '#FFE6A8',
+          rim: '#FFD27A', glowA: 'rgba(123,47,247,0.48)', glowB: 'rgba(214,40,68,0.34)',
+          crownFill: '#FFE6A8', rimBounce: '#E03B56',
         };
       }
-      // Default ICON Studios Resin — Violet with Warm Orange Rim
+      // Default Bloodline Checker — Deep Blood Crimson with Champagne Gold Rim
       return {
-        topA: '#C696FF', topB: '#7B2FF7', topC: '#39108A',
-        sideDark: '#230857', sideMid: '#591CCB', sideLight: '#9F62FF',
-        rim: '#FFDFB8', glowA: 'rgba(123,47,247,0.56)', glowB: 'rgba(255,94,0,0.36)',
-        crownFill: '#FFE29E',
+        topA: '#F46A7E', topB: '#A61C34', topC: '#4A0714',
+        sideDark: '#2E040D', sideMid: '#7D1226', sideLight: '#D8344E',
+        rim: '#EDD0A0', glowA: 'rgba(200,32,60,0.48)', glowB: 'rgba(232,196,139,0.26)',
+        crownFill: '#FCE2AE', rimBounce: '#E8C48B',
       };
     }
 
@@ -154,26 +154,29 @@
       const ry = rx * Math.max(0.40, Math.min(0.68, tiltPerspective));
       const thickness = Math.max(18, rx * 0.30);
 
-      // Cinematic dual-rim atmospheric halo
-      const halo1 = ctx.createRadialGradient(cx - rx * 0.38, cy - ry * 0.35, 8, cx - rx * 0.2, cy, rx * 1.65);
-      halo1.addColorStop(0, pal.glowA);
+      // Subtle ambient atmospheric halo (clamped cleanly inside canvas so Light Mode never clips)
+      const maxHaloR = Math.min(W * 0.48, H * 0.48);
+      const halo1 = ctx.createRadialGradient(cx, cy, rx * 0.25, cx, cy, maxHaloR);
+      halo1.addColorStop(0, uiMode === 'light' ? 'rgba(180,28,54,0.22)' : pal.glowA);
+      halo1.addColorStop(0.55, uiMode === 'light' ? 'rgba(180,28,54,0.08)' : 'rgba(120,12,32,0.18)');
       halo1.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo1;
-      ctx.beginPath(); ctx.arc(cx, cy, rx * 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, maxHaloR, 0, Math.PI * 2); ctx.fill();
 
-      const halo2 = ctx.createRadialGradient(cx + rx * 0.42, cy + ry * 0.35, 6, cx + rx * 0.25, cy + ry * 0.2, rx * 1.45);
-      halo2.addColorStop(0, pal.glowB);
+      const halo2R = maxHaloR * 0.85;
+      const halo2 = ctx.createRadialGradient(cx + rx * 0.22, cy - ry * 0.12, 4, cx + rx * 0.16, cy, halo2R);
+      halo2.addColorStop(0, uiMode === 'light' ? 'rgba(218,170,98,0.16)' : pal.glowB);
       halo2.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo2;
-      ctx.beginPath(); ctx.arc(cx, cy, rx * 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + rx * 0.16, cy, halo2R, 0, Math.PI * 2); ctx.fill();
 
-      // Floating embers behind/around piece
+      // Floating crimson embers & gold dust motes
       for (const m of motes) {
         m.y -= m.vy * 0.016 * 8;
         m.x += Math.sin(t + m.phase) * m.drift * 0.04;
         if (m.y < -0.05) { m.y = 1.05; m.x = Math.random(); }
-        const alpha = (0.25 + 0.45 * Math.sin(t * 2.2 + m.phase)) * (uiMode === 'light' ? 0.55 : 0.9);
-        ctx.fillStyle = m.isViolet ? `rgba(150, 92, 255, ${alpha})` : `rgba(255, 118, 30, ${alpha})`;
+        const alpha = (0.25 + 0.45 * Math.sin(t * 2.2 + m.phase)) * (uiMode === 'light' ? 0.50 : 0.88);
+        ctx.fillStyle = m.isViolet ? `rgba(220, 48, 76, ${alpha})` : `rgba(238, 198, 132, ${alpha})`;
         ctx.beginPath();
         ctx.arc(m.x * W, m.y * H, m.r, 0, Math.PI * 2);
         ctx.fill();
@@ -199,7 +202,7 @@
       wallGrad.addColorStop(Math.max(0.05, Math.min(0.45, 0.25 + sweep * 0.3)), pal.sideLight);
       wallGrad.addColorStop(0.55, pal.sideMid);
       wallGrad.addColorStop(Math.max(0.6, Math.min(0.95, 0.82 - sweep * 0.2)), pal.sideLight);
-      wallGrad.addColorStop(1, '#FF6B1A'); // Subtle warm orange rim bounce!
+      wallGrad.addColorStop(1, pal.rimBounce || '#E8C48B'); // Subtle warm champagne-gold rim bounce!
 
       const steps = Math.max(12, Math.floor(thickness));
       for (let i = steps; i >= 1; i--) {

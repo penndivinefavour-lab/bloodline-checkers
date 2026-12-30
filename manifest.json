@@ -1,13 +1,13 @@
 {
-  "name": "Bloodline Checkers",
+  "name": "Bloodline Checker",
   "short_name": "Bloodline",
-  "description": "The Blood Moon Gambit — English Draughts with Blood Moon power-ups, daily puzzles, smart AI, and free peer-to-peer online multiplayer.",
+  "description": "Bloodline Checker — English Draughts with Blood Moon power-ups, 120 verified puzzles, smart AI, and free peer-to-peer online multiplayer.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b0910",
-  "theme_color": "#0d0a0f",
+  "background_color": "#090305",
+  "theme_color": "#090305",
   "categories": ["games", "board", "strategy"],
   "icons": [
     {

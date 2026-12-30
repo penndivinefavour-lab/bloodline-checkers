@@ -1,5 +1,5 @@
-/* Bloodline Checkers v5.0.0 — Offline Service Worker (PWA) */
-const CACHE_NAME = 'bloodline-checkers-v5.0.0';
+/* Bloodline Checker v5.1 — Offline Service Worker (PWA) */
+const CACHE_NAME = 'bloodline-checker-v5.1.0-p3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const CORE_ASSETS = [
   './icons/icon-512.png',
   './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
+  './assets/brand_logo.png',
   './assets/icon_mark_master.svg',
   './assets/art/hero_table_dark.jpg',
   './assets/art/hero_table_light.jpg',

@@ -13,17 +13,17 @@
   ];
 
   const BOARD_SKINS = [
-    { id: 'walnut-maple',   name: 'Walnut & Maple', swatch: ['#5c3824', '#dfc79e', '#7B2FF7'], unlockStars: 0, cost: 0 },
-    { id: 'carrara-marble', name: 'Carrara Marble', swatch: ['#3c4352', '#e8eaf0', '#FF5E00'], unlockStars: 5, cost: 120 },
-    { id: 'obsidian-slate', name: 'Obsidian Slate', swatch: ['#1e1b29', '#4a4560', '#7B2FF7'], unlockStars: 12, cost: 180 },
+    { id: 'walnut-maple',   name: 'Walnut & Maple', swatch: ['#5c3824', '#dfc79e', '#C8233F'], unlockStars: 0, cost: 0 },
+    { id: 'carrara-marble', name: 'Carrara Marble', swatch: ['#3c4352', '#e8eaf0', '#E8C48B'], unlockStars: 5, cost: 120 },
+    { id: 'obsidian-slate', name: 'Obsidian Blood', swatch: ['#1a0b10', '#4a2430', '#D92A46'], unlockStars: 12, cost: 180 },
     { id: 'emerald-parlor', name: 'Emerald Parlor', swatch: ['#1f543d', '#e7e2cc', '#e7bd86'], unlockStars: 20, cost: 240 },
   ];
 
   const PIECE_STYLES = [
-    { id: 'resin',   name: 'Resin Carved',      desc: 'Glossy violet & orange discs', unlockStars: 0, cost: 0 },
-    { id: 'crimson', name: 'Bloodline Classic', desc: 'Deep crimson & pearl discs',   unlockStars: 0, cost: 0 },
-    { id: 'rune',    name: 'Carved Rune',       desc: 'Gold-rimmed etched discs',     unlockStars: 8, cost: 160 },
-    { id: 'stone',   name: 'Polished Stone',    desc: 'Matte slate & amber mineral',  unlockStars: 15, cost: 220 },
+    { id: 'resin',   name: 'Bloodline Crimson', desc: 'Blood-red & gold crown discs', unlockStars: 0, cost: 0 },
+    { id: 'crimson', name: 'Ruby & Pearl',      desc: 'Deep ruby & ivory pearl discs', unlockStars: 0, cost: 0 },
+    { id: 'rune',    name: 'Royal Violet',      desc: 'Gold-rimmed etched discs',      unlockStars: 8, cost: 160 },
+    { id: 'stone',   name: 'Obsidian Bronze',   desc: 'Matte slate & amber mineral',   unlockStars: 15, cost: 220 },
   ];
 
   /* 15 Crystal-Clear Levels grouped into EASY (1-5), MEDIUM (6-10), HARD (11-15) */

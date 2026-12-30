@@ -1,4 +1,4 @@
-/* Bloodline Checkers v5.0 — Free peer-to-peer online multiplayer via PeerJS (WebRTC)
+/* Bloodline Checker — Free peer-to-peer online multiplayer via PeerJS (WebRTC)
    Upgrades: 3s heartbeat, explicit `player_left` on close/pagehide, instant forfeit detection,
    auto-reconnect backoff, player profiles, chat/emotes, and ruleset sync. */
 (function (root) {

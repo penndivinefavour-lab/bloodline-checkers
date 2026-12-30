@@ -3,39 +3,75 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#07060A" id="metaThemeColor">
+  <meta name="theme-color" content="#090305" id="metaThemeColor">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Bloodline Checkers">
-  <meta name="description" content="Bloodline Checkers — cinematic tabletop checkers with levitating 3D hero piece, 120 verified puzzles, Training Academy, Easy/Medium/Hard levels, Replay Viewer, and free online P2P multiplayer.">
-  <title>Bloodline Checkers</title>
+  <meta name="apple-mobile-web-app-title" content="Bloodline Checker">
+  <meta name="description" content="Bloodline Checker — cinematic tabletop checkers with levitating 3D crimson hero piece, 120 verified puzzles, Training Academy, Easy/Medium/Hard levels, Replay Viewer, and free online P2P multiplayer.">
+  <title>Bloodline Checker</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Cohesive Custom SVG Icon Sprite (replaces OS emojis across UI) -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <defs>
+      <symbol id="ico-home" viewBox="0 0 24 24"><path d="M3.5 10.5L12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5.2v-6h-4.6v6H4.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-levels" viewBox="0 0 24 24"><path d="M12 3l2.65 5.45 6 .86-4.35 4.2 1.03 5.99L12 16.67 6.67 19.5l1.03-5.99-4.35-4.2 6-.86z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-online" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 9h17M3.5 15h17M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="ico-train" viewBox="0 0 24 24"><path d="M2.5 9.5L12 5l9.5 4.5L12 14z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6 11.4v4.7c0 1.4 2.7 2.9 6 2.9s6-1.5 6-2.9v-4.7M21.5 9.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="ico-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .7.41 1.32 1.05 1.56H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-replay" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+      <symbol id="ico-rank" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#E8C48B" stroke="#9B6E2A" stroke-width="1.8"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="#9B6E2A" stroke-width="1.5"/></symbol>
+      <symbol id="ico-hint" viewBox="0 0 24 24"><path d="M9.5 18h5M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.3 1.5 1.3 2.4v.5h5v-.5c0-.9.6-1.8 1.3-2.4A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="ico-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-classic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+      <symbol id="ico-bloodmoon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/></symbol>
+      <symbol id="ico-blitz" viewBox="0 0 24 24"><path d="M13 2L4.5 13H11l-1 9 9.5-11H13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-gift" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7M12 9v12M12 9C10 9 7.5 8 7.5 5.8S10 4 12 9zM12 9c2 0 4.5-1 4.5-3.2S14 4 12 9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-download" viewBox="0 0 24 24"><path d="M12 3.5v12M7.5 11.5L12 16l4.5-4.5M4.5 19.5h15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-flip" viewBox="0 0 24 24"><path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-chat" viewBox="0 0 24 24"><path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 20 17H9l-5 4v-4H4a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 4 5.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-new" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-forfeit" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2.2 4L16 12H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-shield" viewBox="0 0 24 24"><path d="M12 3l8 3.2v5.3c0 4.8-3.4 8.2-8 9.5-4.6-1.3-8-4.7-8-9.5V6.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-crown" viewBox="0 0 24 24"><path d="M3.5 18L2 8l5.5 4.2L12 5l4.5 7.2L22 8l-1.5 10z" fill="currentColor"/><rect x="4" y="19" width="16" height="2" rx="1" fill="currentColor"/></symbol>
+      <symbol id="ico-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 6M20.5 19a5 5 0 0 0-3.5-4.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="ico-puzzle" viewBox="0 0 24 24"><path d="M5 7h4a2 2 0 1 1 4 0h4a2 2 0 0 1 2 2v4a2 2 0 1 0 0 4v2a2 2 0 0 1-2 2h-4a2 2 0 1 1-4 0H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-warning" viewBox="0 0 24 24"><path d="M12 3.5L21.5 20h-19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.5v4.5M12 17.2h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+      <symbol id="ico-check" viewBox="0 0 24 24"><path d="M5 12.5l4.8 4.8L19.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+      <symbol id="ico-bot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5V7M8.5 13h.01M15.5 13h.01M9 16h6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+    </defs>
+  </svg>
+
   <div class="app-shell">
     <!-- ==================== TOP BAR ==================== -->
     <header id="topBar" class="top-bar">
-      <button id="topBrandBtn" class="brand-btn" type="button" aria-label="Bloodline Checkers Home">
-        <img src="assets/icon_mark_master.svg" alt="ICON Studios" class="brand-mark">
+      <button id="topBrandBtn" class="brand-btn" type="button" aria-label="Bloodline Checker Home">
+        <img src="assets/brand_logo.png" alt="Bloodline Checker" class="brand-mark">
         <span class="brand-text">
-          <strong>BLOODLINE CHECKERS</strong>
+          <strong>BLOODLINE CHECKER</strong>
           <small>by ICON Studios</small>
         </span>
       </button>
 
       <div class="top-actions">
-        <button id="coinsBtn" class="pill-btn" type="button" title="Rewards & Hint Shop">
-          🪙 <span id="coinsChip">120</span>
+        <button id="coinsBtn" class="pill-btn" type="button" title="Rewards &amp; Hint Shop">
+          <svg class="ui-ico gold"><use href="#ico-coin"/></svg> <span id="coinsChip">120</span>
         </button>
         <button id="hintsPillBtn" class="pill-btn violet" type="button" title="Hint Tokens">
-          💡 <span id="hintsChip">3</span>
+          <svg class="ui-ico blood"><use href="#ico-hint"/></svg> <span id="hintsChip">3</span>
         </button>
         <button id="quickModeBtn" class="round-btn" type="button" aria-label="Toggle Dark or Light Mode">
-          <span id="modeIcon">☀</span>
+          <span id="modeIcon"><svg class="ui-ico"><use href="#ico-sun"/></svg></span>
         </button>
       </div>
     </header>
@@ -64,21 +100,21 @@
         </div>
       </div>
 
-      <!-- 2 BIG Hero Cards (Mobile Chess UI inspired!) -->
+        <!-- 2 BIG Hero Cards -->
       <div class="big-pair">
         <button id="homeOnlineBtn" class="hero-big-card primary" type="button">
           <svg class="hero-svg" viewBox="0 0 64 64" aria-hidden="true">
             <defs>
               <linearGradient id="gBoard" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#FFE0B5"/><stop offset="100%" stop-color="#FF5E00"/>
+                <stop offset="0%" stop-color="#F4D4A0"/><stop offset="100%" stop-color="#C8233F"/>
               </linearGradient>
             </defs>
-            <rect x="8" y="14" width="48" height="36" rx="8" fill="rgba(255,255,255,0.16)" stroke="url(#gBoard)" stroke-width="3"/>
-            <rect x="14" y="20" width="12" height="12" rx="2" fill="#FFF"/>
-            <rect x="38" y="20" width="12" height="12" rx="2" fill="#FFF"/>
-            <rect x="26" y="32" width="12" height="12" rx="2" fill="#FFF"/>
-            <circle cx="20" cy="38" r="5" fill="#FF5E00"/>
-            <circle cx="44" cy="38" r="5" fill="#C696FF"/>
+            <rect x="8" y="14" width="48" height="36" rx="8" fill="rgba(180,31,57,0.18)" stroke="url(#gBoard)" stroke-width="3"/>
+            <rect x="14" y="20" width="12" height="12" rx="2" fill="#FBF5EE" fill-opacity="0.9"/>
+            <rect x="38" y="20" width="12" height="12" rx="2" fill="#FBF5EE" fill-opacity="0.9"/>
+            <rect x="26" y="32" width="12" height="12" rx="2" fill="#FBF5EE" fill-opacity="0.9"/>
+            <circle cx="20" cy="38" r="5" fill="#D92A46" stroke="#F4D4A0" stroke-width="1.2"/>
+            <circle cx="44" cy="38" r="5" fill="#E8C48B" stroke="#7A1224" stroke-width="1.2"/>
           </svg>
           <strong>Play Online</strong>
           <small>Room code · Free P2P</small>
@@ -86,9 +122,9 @@
 
         <button id="homePlayBtn" class="hero-big-card secondary" type="button">
           <svg class="hero-svg" viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="34" r="21" fill="#7B2FF7" stroke="#E7C8FF" stroke-width="3"/>
-            <circle cx="32" cy="34" r="14" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="2"/>
-            <path d="M21 40 L19 25 L27 32 L32 21 L37 32 L45 25 L43 40 Z" fill="#FFE29E"/>
+            <circle cx="32" cy="34" r="21" fill="#A61C34" stroke="#EDD0A0" stroke-width="3"/>
+            <circle cx="32" cy="34" r="14" fill="none" stroke="rgba(255,244,225,0.45)" stroke-width="2"/>
+            <path d="M21 40 L19 25 L27 32 L32 21 L37 32 L45 25 L43 40 Z" fill="#FCE2AE"/>
           </svg>
           <strong>Play Match</strong>
           <small id="homePlaySub">vs AI · Local 2P</small>
@@ -98,34 +134,34 @@
       <!-- 4 Big Clean Quick Tiles -->
       <div class="quick-4">
         <button id="tileTrainingBtn" class="qtile" type="button">
-          <span class="qt-ico">🎓</span>
+          <span class="qt-ico"><svg class="ui-ico lg"><use href="#ico-train"/></svg></span>
           <strong>Training</strong>
         </button>
         <button id="tileLevelsBtn" class="qtile" type="button">
-          <span class="qt-ico">★</span>
+          <span class="qt-ico"><svg class="ui-ico lg gold"><use href="#ico-levels"/></svg></span>
           <strong>Levels</strong>
         </button>
         <button id="tileReplayBtn" class="qtile" type="button">
-          <span class="qt-ico">▶</span>
+          <span class="qt-ico"><svg class="ui-ico lg blood"><use href="#ico-replay"/></svg></span>
           <strong>Replays</strong>
         </button>
         <button id="tileRankBtn" class="qtile" type="button">
-          <span class="qt-ico">🏆</span>
+          <span class="qt-ico"><svg class="ui-ico lg gold"><use href="#ico-rank"/></svg></span>
           <strong>Rank</strong>
         </button>
       </div>
 
-      <!-- Horizontal Play Class Dock (CoD MW Loadout strip inspired!) -->
+      <!-- Horizontal Play Class Dock -->
       <div class="loadout-label">PLAY CLASS</div>
       <div id="classStrip" class="loadout-strip" role="group" aria-label="Play Class"></div>
 
       <!-- Bottom Quick Row: Daily Reward + Direct APK Link -->
       <div class="home-foot-row">
         <button id="homeDailyBtn" class="btn-outline" type="button">
-          🎁 Daily Reward <span id="dailyDot" class="badge-dot" hidden></span>
+          <svg class="ui-ico gold"><use href="#ico-gift"/></svg> Daily Reward <span id="dailyDot" class="badge-dot" hidden></span>
         </button>
         <a id="homeApkBtn" class="btn-apk" href="/apk" download="BloodlineCheckers.apk">
-          ⤓ Get Android APK
+          <svg class="ui-ico"><use href="#ico-download"/></svg> Get Android APK
         </a>
       </div>
     </section>
@@ -149,7 +185,7 @@
       <div id="levelsGrid" class="levels-grid"></div>
 
       <div class="card compact-card">
-        <button id="quickLocalBtn" class="btn-outline wide" type="button">👥 Pass &amp; Play (2 Players on this device)</button>
+        <button id="quickLocalBtn" class="btn-outline wide" type="button"><svg class="ui-ico"><use href="#ico-users"/></svg> Pass &amp; Play (2 Players on this device)</button>
       </div>
     </section>
 
@@ -160,7 +196,7 @@
           <h2>Training</h2>
           <p class="view-sub">6 guided lessons + 120 verified puzzles to master checkers.</p>
         </div>
-        <span class="star-pill">🧩 <strong id="puzzleSolvedCount">0</strong>/120</span>
+        <span class="star-pill"><svg class="ui-ico sm blood"><use href="#ico-puzzle"/></svg> <strong id="puzzleSolvedCount">0</strong>/120</span>
       </div>
 
       <div id="trainingTabs" class="big-tabs" role="tablist">
@@ -294,7 +330,7 @@
         <div class="rank-mini-stats">
           <span><strong id="rankMyW">0</strong> W</span>
           <span><strong id="rankMyL">0</strong> L</span>
-          <span><strong id="rankMyP">0</strong> 🧩</span>
+          <span><strong id="rankMyP">0</strong> <svg class="ui-ico sm blood"><use href="#ico-puzzle"/></svg></span>
         </div>
       </div>
 
@@ -372,7 +408,7 @@
     <!-- ==================== VIEW: ACTIVE GAME MATCH ==================== -->
     <section id="view-game" class="view view-game" aria-label="Game">
       <div class="game-top">
-        <button id="gameBackBtn" class="round-btn" type="button" aria-label="Back">←</button>
+        <button id="gameBackBtn" class="round-btn" type="button" aria-label="Back"><svg class="ui-ico"><use href="#ico-back"/></svg></button>
         <div class="game-title-wrap">
           <strong id="gameModeTitle">Easy 1</strong>
           <span id="statusText">Your turn</span>
@@ -397,13 +433,13 @@
 
       <div id="bloodBar" class="blood-bar" hidden>
         <div class="blood-meter">
-          <span>◐ Blood</span>
+          <svg class="ui-ico blood"><use href="#ico-bloodmoon"/></svg><span>Blood</span>
           <div id="bloodPips" class="blood-pips"><i class="pip"></i><i class="pip"></i><i class="pip"></i></div>
           <small id="bloodStatusText">Altars</small>
         </div>
         <div class="blood-actions">
-          <button id="abilityShieldBtn" class="ability-btn" type="button">🛡 1</button>
-          <button id="abilityEclipseBtn" class="ability-btn" type="button">♛ 3</button>
+          <button id="abilityShieldBtn" class="ability-btn" type="button"><svg class="ui-ico sm"><use href="#ico-shield"/></svg> 1</button>
+          <button id="abilityEclipseBtn" class="ability-btn" type="button"><svg class="ui-ico sm gold"><use href="#ico-crown"/></svg> 3</button>
         </div>
       </div>
 
@@ -445,23 +481,28 @@
         <span id="selfTurnInd" class="turn-dot"></span>
       </div>
 
+      <div id="moveFeedPanel" class="move-feed-panel" aria-label="Move history">
+        <div class="mf-head"><span>MOVE LOG</span><small id="moveCountLbl">0</small></div>
+        <div id="moveFeedList" class="mf-list"><span class="mf-empty">No moves yet</span></div>
+      </div>
+
       <nav class="game-dock" aria-label="Game controls">
-        <button id="undoBtn" class="dock-btn" type="button"><span>↩</span><small>Undo</small></button>
-        <button id="hintBtn" class="dock-btn accent" type="button"><span>💡</span><small>Hint <em id="dockHintCount">3</em></small></button>
-        <button id="flipBtn" class="dock-btn" type="button"><span>⇅</span><small>Flip</small></button>
-        <button id="chatToggleBtn" class="dock-btn" type="button" hidden><span>💬</span><small>Chat</small><i id="chatUnread" class="unread-dot" hidden></i></button>
-        <button id="newBtn" class="dock-btn" type="button"><span>↻</span><small id="newBtnLbl">New</small></button>
-        <button id="resignBtn" class="dock-btn danger" type="button"><span>⚑</span><small>Forfeit</small></button>
+        <button id="undoBtn" class="dock-btn" type="button"><span><svg class="ui-ico"><use href="#ico-undo"/></svg></span><small>Undo</small></button>
+        <button id="hintBtn" class="dock-btn accent" type="button"><span><svg class="ui-ico blood"><use href="#ico-hint"/></svg></span><small>Hint <em id="dockHintCount">3</em></small></button>
+        <button id="flipBtn" class="dock-btn" type="button"><span><svg class="ui-ico"><use href="#ico-flip"/></svg></span><small>Flip</small></button>
+        <button id="chatToggleBtn" class="dock-btn" type="button" hidden><span><svg class="ui-ico"><use href="#ico-chat"/></svg></span><small>Chat</small><i id="chatUnread" class="unread-dot" hidden></i></button>
+        <button id="newBtn" class="dock-btn" type="button"><span><svg class="ui-ico"><use href="#ico-new"/></svg></span><small id="newBtnLbl">New</small></button>
+        <button id="resignBtn" class="dock-btn danger" type="button"><span><svg class="ui-ico"><use href="#ico-forfeit"/></svg></span><small>Forfeit</small></button>
       </nav>
     </section>
 
-    <!-- ==================== BOTTOM NAV ==================== -->
+    <!-- ==================== CONSOLE / BOTTOM NAV ==================== -->
     <nav id="bottomNav" class="bottom-nav" aria-label="Navigation">
-      <button type="button" data-view="home" class="active"><span class="ni">⌂</span><small>Home</small></button>
-      <button type="button" data-view="levels"><span class="ni">★</span><small>Levels</small></button>
-      <button type="button" data-view="online"><span class="ni">⇄</span><small>Online</small></button>
-      <button type="button" data-view="training"><span class="ni">🎓</span><small>Train</small></button>
-      <button type="button" data-view="settings"><span class="ni">⚙</span><small>Settings</small></button>
+      <button type="button" data-view="home" class="active"><span class="ni"><svg class="ui-ico"><use href="#ico-home"/></svg></span><small>Home</small></button>
+      <button type="button" data-view="levels"><span class="ni"><svg class="ui-ico"><use href="#ico-levels"/></svg></span><small>Levels</small></button>
+      <button type="button" data-view="online"><span class="ni"><svg class="ui-ico"><use href="#ico-online"/></svg></span><small>Online</small></button>
+      <button type="button" data-view="training"><span class="ni"><svg class="ui-ico"><use href="#ico-train"/></svg></span><small>Train</small></button>
+      <button type="button" data-view="settings"><span class="ni"><svg class="ui-ico"><use href="#ico-settings"/></svg></span><small>Settings</small></button>
     </nav>
   </div>
 
@@ -510,7 +551,7 @@
     <div class="modal-card center-card" role="dialog" aria-modal="true" aria-label="Update available">
       <div class="tour-icon">🚀</div>
       <h3>Update Available <span id="updateVersion">v5.1.0</span></h3>
-      <p id="updateNotes" class="view-sub">A newer version of Bloodline Checkers is ready.</p>
+      <p id="updateNotes" class="view-sub">A newer version of Bloodline Checker is ready.</p>
       <div class="btn-row">
         <button id="updateLaterBtn" class="btn-outline sm" type="button">Later</button>
         <a id="updateDownloadBtn" class="btn-apk sm" href="/apk" download="BloodlineCheckers.apk">Update Now</a>
@@ -577,8 +618,8 @@
   <div id="tourModal" class="modal" hidden>
     <div class="modal-card center-card" role="dialog" aria-modal="true">
       <div id="tourDots" class="tour-dots"></div>
-      <div id="tourIcon" class="tour-icon">◐</div>
-      <h3 id="tourTitle">Welcome to Bloodline Checkers</h3>
+      <div id="tourIcon" class="tour-icon"><img src="assets/brand_logo.png" alt="" class="tour-logo"></div>
+      <h3 id="tourTitle">Welcome to Bloodline Checker</h3>
       <p id="tourBody" class="view-sub"></p>
       <div class="btn-row" style="margin-top:14px">
         <button id="tourSkipBtn" class="btn-outline sm" type="button">Skip</button>
@@ -605,7 +646,7 @@
   <!-- Reusable In-Game Confirm Modal -->
   <div id="confirmModal" class="modal" hidden>
     <div class="modal-card center-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-      <div id="confirmIcon" class="tour-icon">⚑</div>
+      <div id="confirmIcon" class="tour-icon"><svg class="ui-ico xl blood"><use href="#ico-warning"/></svg></div>
       <h3 id="confirmTitle">Are you sure?</h3>
       <p id="confirmBody" class="view-sub"></p>
       <div class="btn-row" style="margin-top:14px">

@@ -81,7 +81,8 @@
   let audioCtx = null, musicNodes = null, toastTimer = null, chatPopTimer = null, deferredPrompt = null;
 
   const boardEl = $('board'), boardFrame = $('boardFrame'), fxLayer = $('fxLayer'), chatPop = $('chatPop'), toastEl = $('toast');
-  const sideName = (s) => (s === RED ? 'Purple' : 'Orange');
+  const sideName = (s) => (s === RED ? 'Crimson' : 'Ivory');
+  const svgIco = (name, cls) => '<svg class="ui-ico' + (cls ? ' ' + cls : '') + '"><use href="#ico-' + name + '"/></svg>';
   const bloodKey = (s) => (s === RED ? 'red' : 'ivory');
   const viewRow = (r) => (flipped ? 7 - r : r);
   const viewCol = (c) => (flipped ? 7 - c : c);
@@ -145,8 +146,8 @@
     document.documentElement.setAttribute('data-mode', profile.uiMode === 'light' ? 'light' : 'dark');
     document.documentElement.setAttribute('data-skin', profile.boardSkin || 'walnut-maple');
     document.documentElement.setAttribute('data-pieces', profile.pieceStyle || 'resin');
-    const mc = $('metaThemeColor'); if (mc) mc.content = profile.uiMode === 'light' ? '#F3F1F8' : '#07060A';
-    $('modeIcon').textContent = profile.uiMode === 'light' ? '☾' : '☀';
+    const mc = $('metaThemeColor'); if (mc) mc.content = profile.uiMode === 'light' ? '#F7F1F2' : '#090305';
+    $('modeIcon').innerHTML = svgIco(profile.uiMode === 'light' ? 'moon' : 'sun');
     document.querySelectorAll('#uiModeSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.uimode === profile.uiMode));
     if (hero3d) hero3d.setStyle(profile.pieceStyle, profile.uiMode);
   }
@@ -189,7 +190,8 @@
     F.PLAY_CLASSES.forEach((c) => {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'loadout-card' + (playClass === c.id ? ' active' : '');
-      b.innerHTML = '<span class="lc-ico">' + c.icon + '</span><strong>' + c.name + '</strong><small>' + c.desc + '</small>';
+      const ico = c.id === 'bloodmoon' ? 'bloodmoon' : (c.id === 'blitz' ? 'blitz' : 'classic');
+      b.innerHTML = '<span class="lc-ico">' + svgIco(ico, playClass === c.id ? 'blood' : 'gold') + '</span><strong>' + c.name + '</strong><small>' + c.desc + '</small>';
       b.addEventListener('click', () => { playClass = c.id; profile.playClass = c.id; F.saveProfile(profile); snd.select(); renderHome(); });
       strip.appendChild(b);
     });
@@ -209,10 +211,11 @@
       const btn = document.createElement('button'); btn.type = 'button';
       btn.className = 'level-card' + (unlocked ? '' : ' locked');
       const stars = [1, 2, 3].map((n) => '<span class="' + (n <= earned ? 'lit' : '') + '">★</span>').join('');
-      btn.innerHTML = '<div class="lc-icon-box">' + (unlocked ? lvl.icon : '🔒') + '</div>' +
+      const lvlIco = !unlocked ? svgIco('lock') : svgIco(lvl.ruleset === 'bloodmoon' ? 'bloodmoon' : (lvl.timer ? 'blitz' : (lvl.tier === 'hard' ? 'crown' : (lvl.tier === 'medium' ? 'levels' : 'classic'))), lvl.ruleset === 'bloodmoon' ? 'blood' : 'gold');
+      btn.innerHTML = '<div class="lc-icon-box">' + lvlIco + '</div>' +
         '<div class="lc-info"><strong>' + lvl.name + '</strong><small>' +
         (lvl.ruleset === 'bloodmoon' ? 'Blood Moon' : (lvl.timer ? 'Blitz ' + lvl.timer + 's' : 'Classic')) +
-        ' · +' + lvl.rewardCoins + ' 🪙' + (lvl.rewardHints ? ' +' + lvl.rewardHints + ' 💡' : '') + '</small></div>' +
+        ' · +' + lvl.rewardCoins + ' ' + svgIco('coin', 'sm gold') + (lvl.rewardHints ? ' +' + lvl.rewardHints + ' ' + svgIco('hint', 'sm blood') : '') + '</small></div>' +
         '<div class="lc-stars">' + stars + '</div>';
       btn.addEventListener('click', () => {
         if (!unlocked) { snd.error(); showToast('Beat the previous stage first!'); return; }
@@ -239,7 +242,7 @@
     const daily = allP[dIdx];
     if (daily) {
       const done = profile.solvedPuzzles.indexOf(daily.id) !== -1;
-      $('dailyPuzzleCard').innerHTML = '<div><strong style="font-size:15px">★ Daily: ' + daily.title + '</strong><p class="view-sub">' + daily.tier.toUpperCase() + ' · +' + daily.coins + ' 🪙' + (done ? ' (Solved)' : '') + '</p></div><button class="btn-primary sm" id="playDailyBtn" type="button">' + (done ? 'Replay' : 'Solve') + '</button>';
+      $('dailyPuzzleCard').innerHTML = '<div><strong style="font-size:15px">' + svgIco('levels', 'sm gold') + ' Daily: ' + daily.title + '</strong><p class="view-sub">' + daily.tier.toUpperCase() + ' · +' + daily.coins + ' ' + svgIco('coin', 'sm gold') + (done ? ' (Solved)' : '') + '</p></div><button class="btn-primary sm" id="playDailyBtn" type="button">' + (done ? 'Replay' : 'Solve') + '</button>';
       $('playDailyBtn').addEventListener('click', () => startPuzzle(dIdx));
     }
 
@@ -249,7 +252,7 @@
         const done = (profile.doneLessons || []).indexOf(les.id) !== -1;
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'train-card' + (done ? ' done' : '');
-        b.innerHTML = '<span class="tc-ico">' + les.icon + '</span><strong>' + (i + 1) + '. ' + les.title + (done ? ' ✓' : '') + '</strong><small>' + les.level + ' · +20 🪙</small>';
+        b.innerHTML = '<span class="tc-ico">' + svgIco(done ? 'check' : 'train', done ? '' : 'gold') + '</span><strong>' + (i + 1) + '. ' + les.title + (done ? ' ✓' : '') + '</strong><small>' + les.level + ' · +20 ' + svgIco('coin', 'sm gold') + '</small>';
         b.addEventListener('click', () => startLesson(i));
         grid.appendChild(b);
       });
@@ -259,7 +262,7 @@
         const done = profile.solvedPuzzles.indexOf(p.id) !== -1;
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'train-card' + (done ? ' done' : '');
-        b.innerHTML = '<span class="tc-ico">' + (done ? '✅' : '🧩') + '</span><strong>' + p.title + '</strong><small>+' + p.coins + ' 🪙 · ' + p.tier.toUpperCase() + '</small>';
+        b.innerHTML = '<span class="tc-ico">' + svgIco(done ? 'check' : 'puzzle', done ? '' : 'blood') + '</span><strong>' + p.title + '</strong><small>+' + p.coins + ' ' + svgIco('coin', 'sm gold') + ' · ' + p.tier.toUpperCase() + '</small>';
         b.addEventListener('click', () => startPuzzle(globalIdx));
         grid.appendChild(b);
       });
@@ -297,7 +300,7 @@
     }
     list.forEach((rep) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'list-row';
-      b.innerHTML = '<div><strong>' + escapeHtml(rep.title) + '</strong><small>' + escapeHtml(rep.result) + ' · ' + rep.moves.length + ' moves · ' + rep.date + '</small></div><span>▶</span>';
+      b.innerHTML = '<div><strong>' + escapeHtml(rep.title) + '</strong><small>' + escapeHtml(rep.result) + ' · ' + rep.moves.length + ' moves · ' + rep.date + '</small></div><span>' + svgIco('replay', 'sm blood') + '</span>';
       b.addEventListener('click', () => openReplay(rep));
       wrap.appendChild(b);
     });
@@ -468,15 +471,16 @@
   }
 
   const TOUR = [
-    { icon: '◐', title: 'Welcome to Bloodline Checkers', body: 'A realistic tabletop checkers game by ICON Studios — built for sharp strategy, big clarity, and live online duels.' },
-    { icon: '⚔', title: 'Classic, Blood Moon & Blitz', body: 'Pick your Play Class right on the Home screen. Switch Dark or Light Mode anytime with the sun/moon button!' },
-    { icon: '🎓', title: 'Training & 120 Verified Puzzles', body: 'Learn the ropes in 6 guided lessons, then sharpen your tactics across 40 Easy, 40 Medium, and 40 Hard puzzles.' },
-    { icon: '💡', title: 'Earned Hints & Cloud Sync', body: 'You start with 3 Hint Tokens & 120 Coins. Earn more daily or from stars. Sign in with Supabase to save progress across Web & APK!' },
+    { img: 'assets/brand_logo.png', title: 'Welcome to Bloodline Checker', body: 'A cinematic crimson & gold checkers game by ICON Studios — built for sharp strategy, console-grade clarity, and live online duels.' },
+    { iconId: 'bloodmoon', title: 'Classic, Blood Moon & Blitz', body: 'Pick your Play Class right on the Home screen. Switch Dark or Light Mode anytime with the sun/moon button!' },
+    { iconId: 'train', title: 'Training & 120 Verified Puzzles', body: 'Learn the ropes in 6 guided lessons, then sharpen your tactics across 40 Easy, 40 Medium, and 40 Hard puzzles.' },
+    { iconId: 'hint', title: 'Earned Hints & Cloud Sync', body: 'You start with 3 Hint Tokens & 120 Coins. Earn more daily or from stars. Sign in with Supabase to save progress across Web & APK!' },
   ];
   let tourIdx = 0;
   function showTour() {
     const s = TOUR[tourIdx];
-    $('tourIcon').textContent = s.icon; $('tourTitle').textContent = s.title; $('tourBody').textContent = s.body;
+    $('tourIcon').innerHTML = s.img ? '<img src="' + s.img + '" alt="" class="tour-logo">' : svgIco(s.iconId, 'xl blood');
+    $('tourTitle').textContent = s.title; $('tourBody').textContent = s.body;
     $('tourNextBtn').textContent = tourIdx === TOUR.length - 1 ? 'Let’s Play!' : 'Next →';
     $('tourDots').innerHTML = TOUR.map((_, i) => '<i class="' + (i === tourIdx ? 'active' : '') + '"></i>').join('');
     $('tourModal').hidden = false;
@@ -668,11 +672,22 @@
     $('gameModeTitle').textContent = mode === 'lesson' ? ('Lesson ' + (lessonIdx + 1)) : (mode === 'puzzle' ? ('Puzzle #' + (puzzleIdx + 1)) : (cLvl ? cLvl.name : (mode === 'online' ? 'Online Match' : (mode === 'local' ? '2 Players' : level.toUpperCase() + ' AI'))));
     $('statusText').textContent = winner === DRAW ? 'Draw' : (winner ? (winReason === 'opponent-left' ? 'Opponent left — You win!' : sideName(winner) + ' won!') : (mode === 'puzzle' || mode === 'lesson' ? (puzzleSolvedNow ? 'Solved!' : 'Your turn') : (busy ? 'Thinking…' : (isMyTurn() ? 'Your turn' : oppName + '’s turn'))));
     $('forcedBadge').hidden = !(!winner && !busy && isMyTurn() && E.legalMoves(board, turn, undefined, activeShieldedFor(turn)).some((m) => m.captures.length));
-    $('oppAvatar').textContent = cLvl ? cLvl.icon : (mode === 'online' ? '🌐' : (mode === 'local' ? '2P' : '🤖'));
+    $('oppAvatar').innerHTML = cLvl ? svgIco(cLvl.tier === 'hard' ? 'crown' : (cLvl.ruleset === 'bloodmoon' ? 'bloodmoon' : (cLvl.timer ? 'blitz' : 'classic')), 'gold') : svgIco(mode === 'online' ? 'online' : (mode === 'local' ? 'users' : 'bot'), 'gold');
     $('oppNameText').textContent = cLvl ? cLvl.name : (mode === 'online' ? oppName : (mode === 'local' ? 'Player 2' : (mode === 'puzzle' || mode === 'lesson' ? 'Training Board' : level.toUpperCase() + ' AI')));
     $('selfNameText').textContent = profile.name || 'You';
     $('selfTurnInd').classList.toggle('active', !winner && isMyTurn());
     $('oppTurnInd').classList.toggle('active', !winner && !isMyTurn() && mode !== 'puzzle' && mode !== 'lesson');
+
+    // Update live 3-zone landscape Move Log Feed
+    const mfList = $('moveFeedList'), mfCount = $('moveCountLbl');
+    if (mfList && mfCount) {
+      mfCount.textContent = String(history.length);
+      if (!history.length) mfList.innerHTML = '<span class="mf-empty">No moves yet</span>';
+      else {
+        mfList.innerHTML = history.map((h, i) => '<div class="mf-row"><span class="mf-num">' + (i + 1) + '.</span><i class="mf-dot ' + (h.side === RED ? 'r' : 'w') + '"></i><span class="mf-txt">' + escapeHtml(h.text) + '</span></div>').join('');
+        mfList.scrollTop = mfList.scrollHeight;
+      }
+    }
 
     const fill = (id, arr) => { const el = $(id); el.innerHTML = ''; arr.slice(-12).forEach((v) => { const s = document.createElement('span'); s.className = 'mini ' + (E.sideOf(v) === RED ? 'red' : 'ivory'); if (E.isKing(v)) s.textContent = '♛'; el.appendChild(s); }); };
     const iAmRed = mode !== 'online' || mySide === RED;
@@ -681,7 +696,7 @@
 
     const showEval = profile.evalBarOn && mode !== 'puzzle' && mode !== 'lesson';
     $('evalWrap').hidden = !showEval;
-    if (showEval) { const raw = E.quickEval(board, turn); $('evalRedFill').style.width = Math.max(5, Math.min(95, 50 + Math.tanh(raw / 320) * 45)).toFixed(1) + '%'; $('evalLabel').textContent = Math.abs(raw) < 12 ? 'Even' : ((raw > 0 ? 'P +' : 'O +') + (Math.abs(raw) / 100).toFixed(1)); }
+    if (showEval) { const raw = E.quickEval(board, turn); $('evalRedFill').style.width = Math.max(5, Math.min(95, 50 + Math.tanh(raw / 320) * 45)).toFixed(1) + '%'; $('evalLabel').textContent = Math.abs(raw) < 12 ? 'Even' : ((raw > 0 ? 'C +' : 'I +') + (Math.abs(raw) / 100).toFixed(1)); }
 
     const showBlood = ruleset === 'bloodmoon' && mode !== 'puzzle' && mode !== 'lesson';
     $('bloodBar').hidden = !showBlood;
@@ -748,7 +763,7 @@
     $('playAgainBtn').textContent = (mode === 'campaign' && iWon && campaignLevelId < 15) ? 'Next Level →' : (mode === 'online' ? (rematchRequestedByOpp ? 'Accept Rematch' : 'Rematch') : 'Play Again');
     if (celebrate) {
       const layer = $('confettiLayer'); layer.innerHTML = '';
-      ['#7B2FF7', '#FF5E00', '#FFB020', '#F7F6F9', '#38D399'].forEach((col, ci) => {
+      ['#C8233F', '#E63B57', '#E8C48B', '#FAF4F2', '#38D399'].forEach((col, ci) => {
         for (let i = 0; i < 7; i++) { const sp = document.createElement('span'); sp.className = 'confetti-piece'; sp.style.left = (Math.random() * 100) + '%'; sp.style.background = col; sp.style.animationDuration = (1.5 + Math.random() * 1.4) + 's'; sp.style.animationDelay = (Math.random() * 0.4) + 's'; layer.appendChild(sp); }
       });
     }
@@ -1200,7 +1215,7 @@
   let confirmAction = null;
   function openConfirm(opts) {
     const o = opts || {};
-    $('confirmIcon').textContent = o.icon || '⚑';
+    $('confirmIcon').innerHTML = o.iconId ? svgIco(o.iconId, 'xl blood') : svgIco('warning', 'xl blood');
     $('confirmTitle').textContent = o.title || 'Are you sure?';
     $('confirmBody').textContent = o.body || '';
     const okBtn = $('confirmOkBtn');
@@ -1234,7 +1249,7 @@
   $('gameBackBtn').addEventListener('click', () => {
     if (mode === 'online' && netState.connected && !winner) {
       openConfirm({
-        icon: '⇄',
+        iconId: 'online',
         title: 'Leave Online Match?',
         body: 'Your opponent will win this match by forfeit.',
         okLabel: 'Leave & Forfeit',
@@ -1262,7 +1277,7 @@
   $('resignBtn').addEventListener('click', () => {
     if (winner || busy) return;
     openConfirm({
-      icon: '⚑',
+      iconId: 'forfeit',
       title: 'Forfeit Match?',
       body: 'Are you sure you want to forfeit this match?',
       okLabel: 'Forfeit',
@@ -1298,7 +1313,7 @@
   $('roomCodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinRoomBtn').click(); });
   $('copyCodeBtn').addEventListener('click', () => navigator.clipboard?.writeText(netState.code).then(() => showToast('Code copied!')));
   $('copyLinkBtn').addEventListener('click', () => navigator.clipboard?.writeText(netState.shareUrl).then(() => showToast('Invite link copied!')));
-  $('shareLinkBtn').addEventListener('click', () => navigator.share?.({ title: 'Play Bloodline Checkers!', text: 'Room ' + netState.code, url: netState.shareUrl }).catch(() => {}));
+  $('shareLinkBtn').addEventListener('click', () => navigator.share?.({ title: 'Play Bloodline Checker!', text: 'Room ' + netState.code, url: netState.shareUrl }).catch(() => {}));
   $('reconnectBtn').addEventListener('click', () => net?.reconnect());
   $('returnToMatchBtn').addEventListener('click', () => showView('game'));
   $('leaveRoomBtn').addEventListener('click', () => { clearDisconnectGrace(false); net?.leave(); renderOnlineUI(); });
@@ -1322,7 +1337,7 @@
   $('closeRulesFootBtn').addEventListener('click', () => { $('rulesModal').hidden = true; });
   $('resetStatsBtn').addEventListener('click', () => {
     openConfirm({
-      icon: '⚠',
+      iconId: 'warning',
       title: 'Reset All Progress?',
       body: 'This will clear your stats, stars, replays, and unlocked skins.',
       okLabel: 'Reset Everything',
