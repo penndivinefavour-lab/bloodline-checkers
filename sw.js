@@ -1,5 +1,5 @@
-/* Bloodline Checker — Offline Service Worker (PWA) */
-const CACHE_NAME = 'bloodline-checker-v6.0.0-p5';
+/* Bloodline Checker v6.0.0 — Offline Service Worker (PWA) */
+const CACHE_NAME = 'bloodline-checker-v6.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -23,19 +23,16 @@ const CORE_ASSETS = [
   './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
   './assets/brand_logo.png',
-  './assets/icon_mark_master.svg',
-  './assets/art/hero_table_dark.jpg',
-  './assets/art/hero_table_light.jpg',
   './assets/art/wood_dark.jpg',
   './assets/art/wood_light.jpg',
   './assets/art/marble_dark.jpg',
   './assets/art/marble_light.jpg',
   './assets/art/obsidian_dark.jpg',
   './assets/art/obsidian_light.jpg',
-  './assets/fonts/Inter-Regular.ttf',
-  './assets/fonts/Inter-Medium.ttf',
-  './assets/fonts/Inter-SemiBold.ttf',
-  './assets/fonts/Inter-Bold.ttf',
+  './assets/fonts/Inter-Regular.woff2',
+  './assets/fonts/Inter-Medium.woff2',
+  './assets/fonts/Inter-SemiBold.woff2',
+  './assets/fonts/Inter-Bold.woff2',
 ];
 
 self.addEventListener('install', (event) => {
