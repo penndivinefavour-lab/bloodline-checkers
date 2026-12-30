@@ -5,11 +5,24 @@
 
   const PROFILE_KEY = 'bloodline-profile-v5';
   const REPLAY_KEY = 'bloodline-replays-v5';
+  const TOURNEY_KEY = 'bloodline-local-tourney-v7';
 
   const PLAY_CLASSES = [
-    { id: 'classic',   name: 'Classic',    icon: '♟', desc: 'Pure English Draughts', timer: 0 },
-    { id: 'bloodmoon', name: 'Blood Moon', icon: '◐', desc: 'Shield & Eclipse powers', timer: 0 },
-    { id: 'blitz',     name: 'Blitz',      icon: '⚡', desc: 'Fast 45s clock', timer: 45 },
+    { id: 'classic',       name: 'Classic',       icon: '♟', desc: 'English 8×8 · Short kings', timer: 0, ruleset: 'english' },
+    { id: 'brazilian',     name: 'Brazilian',     icon: '🇧🇷', desc: '8×8 · Flying kings · Max cap', timer: 0, ruleset: 'brazilian' },
+    { id: 'russian',       name: 'Russian',       icon: '🇷🇺', desc: '8×8 · Mid-chain crown', timer: 0, ruleset: 'russian' },
+    { id: 'international', name: 'Intl 10×10',    icon: '🌐', desc: '10×10 · 20 pieces · Flying king', timer: 0, ruleset: 'international' },
+    { id: 'bloodmoon',     name: 'Blood Moon',    icon: '◐', desc: 'Altars · Shield & Eclipse', timer: 0, ruleset: 'bloodmoon' },
+    { id: 'blitz',         name: 'Blitz',         icon: '⚡', desc: 'Fast 45s clock', timer: 45, ruleset: 'english' },
+  ];
+
+  const AI_TIERS = [
+    { id: 'beginner',     name: 'Beginner',     rating: 650,  desc: 'Warm-up & learning' },
+    { id: 'easy',         name: 'Easy',         rating: 850,  desc: 'Casual tactical play' },
+    { id: 'intermediate', name: 'Intermediate', rating: 1080, desc: 'Steady multi-jump eye' },
+    { id: 'advanced',     name: 'Advanced',     rating: 1280, desc: 'Strong positional play' },
+    { id: 'expert',       name: 'Expert',       rating: 1480, desc: 'Deep tactical search' },
+    { id: 'master',       name: 'Master',       rating: 1680, desc: 'Maximum engine strength' },
   ];
 
   const BOARD_SKINS = [
@@ -17,13 +30,26 @@
     { id: 'carrara-marble', name: 'Carrara Marble', swatch: ['#3c4352', '#e8eaf0', '#E8C48B'], unlockStars: 5, cost: 120 },
     { id: 'obsidian-slate', name: 'Obsidian Blood', swatch: ['#1a0b10', '#4a2430', '#D92A46'], unlockStars: 12, cost: 180 },
     { id: 'emerald-parlor', name: 'Emerald Parlor', swatch: ['#1f543d', '#e7e2cc', '#e7bd86'], unlockStars: 20, cost: 240 },
+    { id: 'frosted-glass',  name: 'Frosted Glass',  swatch: ['#22384d', '#cbe0f0', '#67e8f9'], unlockStars: 10, cost: 160 },
+    { id: 'minimal-mono',   name: 'Minimal Mono',   swatch: ['#2a2e38', '#e7eaef', '#94a3b8'], unlockStars: 0, cost: 0 },
   ];
 
   const PIECE_STYLES = [
-    { id: 'resin',   name: 'Bloodline Crimson', desc: 'Blood-red & gold crown discs', unlockStars: 0, cost: 0 },
-    { id: 'crimson', name: 'Ruby & Pearl',      desc: 'Deep ruby & ivory pearl discs', unlockStars: 0, cost: 0 },
-    { id: 'rune',    name: 'Royal Violet',      desc: 'Gold-rimmed etched discs',      unlockStars: 8, cost: 160 },
-    { id: 'stone',   name: 'Obsidian Bronze',   desc: 'Matte slate & amber mineral',   unlockStars: 15, cost: 220 },
+    { id: 'resin',         name: 'Bloodline Crimson', desc: 'Blood-red & gold crown discs', unlockStars: 0, cost: 0 },
+    { id: 'crimson',       name: 'Ruby & Pearl',      desc: 'Deep ruby & ivory pearl discs', unlockStars: 0, cost: 0 },
+    { id: 'brushed-metal', name: 'Brushed Steel',     desc: 'Gunmetal & ice-cyan machined',  unlockStars: 6, cost: 140 },
+    { id: 'ceramic',       name: 'Glazed Ceramic',    desc: 'Porcelain & burgundy lacquer',  unlockStars: 0, cost: 0 },
+    { id: 'rune',          name: 'Royal Violet',      desc: 'Gold-rimmed etched discs',      unlockStars: 8, cost: 160 },
+    { id: 'stone',         name: 'Obsidian Bronze',   desc: 'Matte slate & amber mineral',   unlockStars: 15, cost: 220 },
+  ];
+
+  const LEAGUE_TIERS = [
+    { id: 'bronze',   name: 'Bronze',   minXp: 0,    color: '#c07a49' },
+    { id: 'silver',   name: 'Silver',   minXp: 250,  color: '#b8c4d4' },
+    { id: 'gold',     name: 'Gold',     minXp: 650,  color: '#e8c48b' },
+    { id: 'platinum', name: 'Platinum', minXp: 1200, color: '#67e8f9' },
+    { id: 'diamond',  name: 'Diamond',  minXp: 2000, color: '#93c5fd' },
+    { id: 'champion', name: 'Champion', minXp: 3200, color: '#e63b57' },
   ];
 
   /* 15 Crystal-Clear Levels grouped into EASY (1-5), MEDIUM (6-10), HARD (11-15) */
@@ -75,10 +101,24 @@
   ];
 
   const EMOTES = ['GG!', 'Nice!', 'Oops!', 'GL!', '🔥', '👑', '💜', '🧡'];
-  const BOT_RATING = { easy: 850, medium: 1150, hard: 1450 };
+  const BOT_RATING = { beginner: 650, easy: 850, intermediate: 1080, medium: 1150, advanced: 1280, expert: 1480, hard: 1450, master: 1680 };
 
   function getPuzzles() { return (root.CheckersPuzzles && root.CheckersPuzzles.PUZZLES) || []; }
   function getLessons() { return (root.CheckersPuzzles && root.CheckersPuzzles.LESSONS) || []; }
+  function getVariantLessons() { return (root.BloodlineOpenings && root.BloodlineOpenings.VARIANT_LESSONS) || []; }
+  function getOpenings() { return (root.BloodlineOpenings && root.BloodlineOpenings.OPENINGS) || []; }
+  function getVariantPuzzles() { return (root.BloodlineOpenings && root.BloodlineOpenings.VARIANT_PUZZLES) || []; }
+
+  function leagueForXp(xp) {
+    const val = Math.max(0, Number(xp) || 0);
+    let cur = LEAGUE_TIERS[0];
+    for (const t of LEAGUE_TIERS) if (val >= t.minXp) cur = t;
+    const idx = LEAGUE_TIERS.indexOf(cur);
+    const next = LEAGUE_TIERS[idx + 1] || null;
+    const pct = next ? Math.min(100, Math.round(((val - cur.minXp) / (next.minXp - cur.minXp)) * 100)) : 100;
+    return { tier: cur, next, pct, xp: val };
+  }
+  function levelForXp(xp) { return Math.max(1, Math.floor(Math.sqrt((Number(xp) || 0) / 45)) + 1); }
 
   function todayKey() {
     const d = new Date();
@@ -95,37 +135,63 @@
     return {
       name: 'Player',
       uiMode: 'dark',
+      themeAccent: 'crimson',
       boardSkin: 'walnut-maple',
       pieceStyle: 'resin',
-      unlockedSkins: ['walnut-maple'],
-      unlockedPieces: ['resin', 'crimson'],
+      unlockedSkins: ['walnut-maple', 'minimal-mono'],
+      unlockedPieces: ['resin', 'crimson', 'ceramic'],
       playClass: 'classic',
+      ruleset: 'english',
       graphicsQuality: 'cinematic',
       board3D: false,
       evalBarOn: true,
+      coachOn: true,
+      coachLevel: 'beginner',
+      adaptiveAI: false,
+      adaptiveTierIdx: 1,
+      recentResults: [],
+      reducedMotion: false,
+      highContrast: false,
       soundOn: true,
       musicOn: false,
+      masterVolume: 0.85,
       hapticsOn: true,
       tourDone: false,
       elo: 1000,
+      ratingsByVariant: { english: 1000, brazilian: 1000, russian: 1000, international: 1000 },
+      xp: 0,
       coins: 120,
       hints: 3,
       dailyStreak: 0,
       lastDailyClaim: '',
+      dailyHistory: [],
       campaignStars: {},
       wins: 0, losses: 0, draws: 0,
       streak: 0, bestStreak: 0,
       captures: 0, promotions: 0, multiJumps: 0, onlineGames: 0,
       solvedPuzzles: [],
       doneLessons: [],
+      doneOpenings: [],
       achievements: [],
+      recentMatches: [],
     };
   }
 
   function loadProfile() {
     try {
       const raw = localStorage.getItem(PROFILE_KEY) || localStorage.getItem('bloodline-profile-v4');
-      if (raw) return Object.assign(defaultProfile(), JSON.parse(raw) || {});
+      if (raw) {
+        const parsed = JSON.parse(raw) || {};
+        const p = Object.assign(defaultProfile(), parsed);
+        // Safe v5 -> v7 migration: seed variant ratings & free starter items without losing progress
+        if (!parsed.ratingsByVariant || typeof parsed.ratingsByVariant !== 'object') {
+          p.ratingsByVariant = { english: p.elo || 1000, brazilian: 1000, russian: 1000, international: 1000 };
+        }
+        if (p.unlockedSkins.indexOf('minimal-mono') === -1) p.unlockedSkins.push('minimal-mono');
+        if (p.unlockedPieces.indexOf('ceramic') === -1) p.unlockedPieces.push('ceramic');
+        if (typeof p.xp !== 'number') p.xp = (p.wins * 45) + (p.solvedPuzzles.length * 15) + (p.doneLessons.length * 25);
+        return p;
+      }
     } catch (_) {}
     return defaultProfile();
   }
@@ -185,37 +251,61 @@
 
   function recordMatchResult(profile, opts) {
     const newly = [];
-    const oldElo = profile.elo;
-    const oppElo = (opts.mode === 'ai' || opts.mode === 'campaign') ? (BOT_RATING[opts.level] || 1150) : profile.elo;
+    const rsId = (opts.ruleset && ['english', 'brazilian', 'russian', 'international'].indexOf(opts.ruleset) !== -1)
+      ? opts.ruleset : 'english';
+    if (!profile.ratingsByVariant) profile.ratingsByVariant = { english: profile.elo || 1000, brazilian: 1000, russian: 1000, international: 1000 };
+    const oldElo = profile.ratingsByVariant[rsId] || profile.elo || 1000;
+    const oppElo = (opts.mode === 'ai' || opts.mode === 'campaign') ? (BOT_RATING[opts.level] || 1150) : oldElo;
     if (opts.mode !== 'local' && opts.mode !== 'puzzle') {
       const sc = opts.outcome === 'win' ? 1 : (opts.outcome === 'draw' ? 0.5 : 0);
-      profile.elo = calcElo(profile.elo, oppElo, sc);
+      const nextElo = calcElo(oldElo, oppElo, sc);
+      profile.ratingsByVariant[rsId] = nextElo;
+      if (rsId === 'english') profile.elo = nextElo;
     }
-    let coinsEarned = 0, hintsEarned = 0, starsEarned = 0;
+    let coinsEarned = 0, hintsEarned = 0, starsEarned = 0, xpEarned = 0;
     if (opts.outcome === 'win') {
       profile.wins++; profile.streak++;
       if (profile.streak > profile.bestStreak) profile.bestStreak = profile.streak;
-      coinsEarned = opts.mode === 'online' ? 60 : (opts.level === 'hard' ? 50 : (opts.level === 'medium' ? 35 : 25));
+      coinsEarned = opts.mode === 'online' ? 60 : (opts.level === 'master' ? 75 : (opts.level === 'expert' || opts.level === 'hard' ? 50 : (opts.level === 'advanced' || opts.level === 'medium' || opts.level === 'intermediate' ? 35 : 25)));
+      xpEarned = opts.mode === 'online' ? 70 : (opts.level === 'master' ? 90 : (opts.level === 'expert' || opts.level === 'hard' ? 65 : 40));
       ['first-blood'].forEach((id) => { const a = unlockAchievement(profile, id); if (a) newly.push(a); });
       if (profile.streak >= 3) { const a = unlockAchievement(profile, 'unbroken'); if (a) newly.push(a); }
       if (opts.remainingPieces >= 8) { const a = unlockAchievement(profile, 'flawless'); if (a) newly.push(a); }
-      if (opts.level === 'medium' || opts.level === 'hard') { const a = unlockAchievement(profile, 'tactician'); if (a) newly.push(a); }
-      if (opts.level === 'hard') { const a = unlockAchievement(profile, 'grandmaster'); if (a) newly.push(a); }
+      if (opts.level === 'medium' || opts.level === 'intermediate' || opts.level === 'advanced' || opts.level === 'hard' || opts.level === 'expert' || opts.level === 'master') { const a = unlockAchievement(profile, 'tactician'); if (a) newly.push(a); }
+      if (opts.level === 'hard' || opts.level === 'expert' || opts.level === 'master') { const a = unlockAchievement(profile, 'grandmaster'); if (a) newly.push(a); }
       if (opts.playClass === 'blitz') { const a = unlockAchievement(profile, 'blitz-victor'); if (a) newly.push(a); }
       if (opts.mode === 'campaign' && opts.campaignLevelId) {
         const lvl = CAMPAIGN_LEVELS.find((l) => l.id === opts.campaignLevelId);
         starsEarned = (opts.remainingPieces >= 6) ? 3 : ((opts.remainingPieces >= 3 || (opts.plies || 999) <= 60) ? 2 : 1);
         const k = String(opts.campaignLevelId);
         const prev = Number(profile.campaignStars[k] || 0);
-        if (prev === 0 && lvl) { coinsEarned += lvl.rewardCoins; hintsEarned += lvl.rewardHints; }
+        if (prev === 0 && lvl) { coinsEarned += lvl.rewardCoins; hintsEarned += lvl.rewardHints; xpEarned += 25; }
         if (starsEarned > prev) profile.campaignStars[k] = starsEarned;
       }
-    } else if (opts.outcome === 'loss') { profile.losses++; profile.streak = 0; coinsEarned = 10; }
-    else { profile.draws++; coinsEarned = 20; }
+    } else if (opts.outcome === 'loss') { profile.losses++; profile.streak = 0; coinsEarned = 10; xpEarned = 12; }
+    else { profile.draws++; coinsEarned = 20; xpEarned = 24; }
     if (opts.mode === 'online') { profile.onlineGames++; const a = unlockAchievement(profile, 'online-duelist'); if (a) newly.push(a); }
+    // Adaptive AI adjustment (transparent, rule-abiding tier shift only!)
+    if (opts.mode === 'ai' && profile.adaptiveAI) {
+      if (!Array.isArray(profile.recentResults)) profile.recentResults = [];
+      profile.recentResults.push(opts.outcome === 'win' ? 1 : (opts.outcome === 'loss' ? -1 : 0));
+      profile.recentResults = profile.recentResults.slice(-4);
+      const sum = profile.recentResults.reduce((a, b) => a + b, 0);
+      if (sum >= 2 && (profile.adaptiveTierIdx || 0) < AI_TIERS.length - 1) {
+        profile.adaptiveTierIdx = (profile.adaptiveTierIdx || 1) + 1;
+        profile.recentResults = [];
+      } else if (sum <= -2 && (profile.adaptiveTierIdx || 0) > 0) {
+        profile.adaptiveTierIdx = (profile.adaptiveTierIdx || 1) - 1;
+        profile.recentResults = [];
+      }
+    }
+    if (!Array.isArray(profile.recentMatches)) profile.recentMatches = [];
+    profile.recentMatches.unshift({ date: todayKey(), mode: opts.mode, ruleset: rsId, outcome: opts.outcome, opp: opts.oppName || (opts.mode === 'online' ? 'Online Opponent' : (opts.level || 'AI')), deltaElo: (profile.ratingsByVariant[rsId] || oldElo) - oldElo });
+    profile.recentMatches = profile.recentMatches.slice(0, 15);
+    profile.xp = (profile.xp || 0) + xpEarned;
     profile.coins += coinsEarned; profile.hints += hintsEarned;
     saveProfile(profile);
-    return { deltaElo: profile.elo - oldElo, coinsEarned, hintsEarned, starsEarned, unlocked: newly };
+    return { deltaElo: (profile.ratingsByVariant[rsId] || oldElo) - oldElo, coinsEarned, hintsEarned, starsEarned, xpEarned, unlocked: newly };
   }
 
   function recordMoveStats(profile, caps, prom) {
@@ -235,7 +325,11 @@
       profile.solvedPuzzles.push(puzzleId);
       coinsEarned = coins || 25;
       profile.coins += coinsEarned;
+      profile.xp = (profile.xp || 0) + 18;
     }
+    if (!Array.isArray(profile.dailyHistory)) profile.dailyHistory = [];
+    const tk = todayKey();
+    if (profile.dailyHistory.indexOf(tk) === -1) profile.dailyHistory.push(tk);
     if (profile.solvedPuzzles.length >= 10) { const a = unlockAchievement(profile, 'puzzle-10'); if (a) newly.push(a); }
     if (profile.solvedPuzzles.length >= 30) { const a = unlockAchievement(profile, 'puzzle-30'); if (a) newly.push(a); }
     saveProfile(profile);
@@ -247,34 +341,90 @@
     if (profile.doneLessons.indexOf(lessonId) === -1) {
       profile.doneLessons.push(lessonId);
       profile.coins += 20;
+      profile.xp = (profile.xp || 0) + 25;
       saveProfile(profile);
       return 20;
     }
     return 0;
   }
 
-  /* Match Replay Archive (last 10 finished matches) */
+  function recordOpeningDone(profile, opId) {
+    if (!profile.doneOpenings) profile.doneOpenings = [];
+    if (profile.doneOpenings.indexOf(opId) === -1) {
+      profile.doneOpenings.push(opId);
+      profile.xp = (profile.xp || 0) + 20;
+      profile.coins += 20;
+      saveProfile(profile);
+      return 20;
+    }
+    return 0;
+  }
+
+  /* Match Replay Archive (last 20 finished matches, backwards-compatible with v5) */
   function loadReplays() {
-    try { const r = JSON.parse(localStorage.getItem(REPLAY_KEY) || '[]'); return Array.isArray(r) ? r : []; }
-    catch (_) { return []; }
+    try {
+      const r = JSON.parse(localStorage.getItem(REPLAY_KEY) || '[]');
+      return Array.isArray(r) ? r.map((item) => Object.assign({ ruleset: 'english', size: 8, evals: [] }, item)) : [];
+    } catch (_) { return []; }
   }
   function saveReplay(entry) {
     try {
       const list = loadReplays();
-      list.unshift(Object.assign({ id: Date.now(), date: new Date().toLocaleDateString() }, entry));
-      localStorage.setItem(REPLAY_KEY, JSON.stringify(list.slice(0, 10)));
+      list.unshift(Object.assign({ id: Date.now(), date: new Date().toLocaleDateString(), ruleset: 'english', size: 8, evals: [] }, entry));
+      localStorage.setItem(REPLAY_KEY, JSON.stringify(list.slice(0, 20)));
     } catch (_) {}
   }
 
+  /* Honest Local/Offline Practice Tournament Bracket (clearly labelled local — zero fake live users) */
+  function loadLocalTournament() {
+    try { return JSON.parse(localStorage.getItem(TOURNEY_KEY) || 'null'); } catch (_) { return null; }
+  }
+  function createLocalTournament(rulesetId, playerName) {
+    const rs = rulesetId || 'english';
+    const bracket = {
+      id: 'local-' + Date.now(),
+      ruleset: rs,
+      label: 'Local Cup (' + rs + ')',
+      isLocal: true,
+      round: 0, // 0=QF, 1=SF, 2=Final, 3=Done
+      status: 'active',
+      created: todayKey(),
+      opponents: [
+        { name: 'Practice AI · Easy', level: 'easy' },
+        { name: 'Practice AI · Interm.', level: 'intermediate' },
+        { name: 'Practice AI · Master', level: 'expert' },
+      ],
+      playerName: playerName || 'Player',
+      history: [],
+    };
+    try { localStorage.setItem(TOURNEY_KEY, JSON.stringify(bracket)); } catch (_) {}
+    return bracket;
+  }
+  function advanceLocalTournament(won) {
+    const t = loadLocalTournament();
+    if (!t || t.status !== 'active') return t;
+    t.history.push({ round: t.round, opp: t.opponents[t.round].name, won: !!won });
+    if (won) {
+      t.round++;
+      if (t.round >= t.opponents.length) t.status = 'champion';
+    } else {
+      t.status = 'eliminated';
+    }
+    try { localStorage.setItem(TOURNEY_KEY, JSON.stringify(t)); } catch (_) {}
+    return t;
+  }
+
   const api = {
-    PLAY_CLASSES, BOARD_SKINS, PIECE_STYLES, CAMPAIGN_LEVELS, DAILY_REWARDS,
+    PLAY_CLASSES, AI_TIERS, BOARD_SKINS, PIECE_STYLES, LEAGUE_TIERS, CAMPAIGN_LEVELS, DAILY_REWARDS,
     HINT_COST_COINS, ACHIEVEMENTS, EMOTES, BOT_RATING,
-    getPuzzles, getLessons, getDailyPuzzleIndex,
+    getPuzzles, getLessons, getVariantLessons, getOpenings, getVariantPuzzles, getDailyPuzzleIndex,
+    leagueForXp, levelForXp,
     loadProfile, saveProfile, totalStars, isLevelUnlocked,
     canClaimDaily, claimDaily, buyHintToken, consumeHint,
     unlockSkin, unlockPieceStyle, recordMatchResult, recordMoveStats,
-    recordPuzzleSolved, recordLessonDone, unlockAchievement,
+    recordPuzzleSolved, recordLessonDone, recordOpeningDone, unlockAchievement,
     loadReplays, saveReplay,
+    loadLocalTournament, createLocalTournament, advanceLocalTournament,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

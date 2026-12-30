@@ -66,6 +66,16 @@
         ? { body: 0x2f2530, rim: 0xe8c48b, crown: 0xf6d99c, rough: 0.45, metal: 0.24 }
         : { body: 0xdc8b43, rim: 0xfff0d8, crown: 0xffe6b8, rough: 0.40, metal: 0.18 };
     }
+    if (styleId === 'brushed-metal') {
+      return isRed
+        ? { body: 0x3b495e, rim: 0x93e5f8, crown: 0xbaf0ff, rough: 0.24, metal: 0.82 }
+        : { body: 0xd8dfe8, rim: 0x4b5d73, crown: 0x263242, rough: 0.22, metal: 0.85 };
+    }
+    if (styleId === 'ceramic') {
+      return isRed
+        ? { body: 0x8f2438, rim: 0xf4eee4, crown: 0xf8e2b2, rough: 0.14, metal: 0.05 }
+        : { body: 0xf6f3ec, rim: 0x8f7a62, crown: 0x4c3a2d, rough: 0.12, metal: 0.05 };
+    }
     // Default Bloodline Crimson & Champagne Ivory/Gold
     return isRed
       ? { body: 0xb01b35, rim: 0xedd0a0, crown: 0xfce2ae, rough: 0.20, metal: 0.15 }
@@ -76,6 +86,8 @@
     if (skinId === 'carrara-marble') return { l: 'assets/art/marble_light.jpg', d: 'assets/art/marble_dark.jpg', frame: 0x8f93a6, fc: 0xcfd4e0, lc: 0xdbe0ec, dc: 0x3b4150 };
     if (skinId === 'obsidian-slate') return { l: 'assets/art/obsidian_light.jpg', d: 'assets/art/obsidian_dark.jpg', frame: 0x241016, fc: 0x4b2230, lc: 0x4f3e44, dc: 0x180c10 };
     if (skinId === 'emerald-parlor') return { l: null, d: null, frame: 0x3e2d18, fc: 0x5c4223, lc: 0xe8e3ce, dc: 0x24634a };
+    if (skinId === 'frosted-glass') return { l: null, d: null, frame: 0x1e2b3a, fc: 0x354d66, lc: 0xcbe0f0, dc: 0x22384d };
+    if (skinId === 'minimal-mono') return { l: null, d: null, frame: 0x181a1f, fc: 0x2c303a, lc: 0xe7eaef, dc: 0x2a2e38 };
     return { l: 'assets/art/wood_light.jpg', d: 'assets/art/wood_dark.jpg', frame: 0x361e11, fc: 0x693f24, lc: 0xdcc4a2, dc: 0x4b2b18 };
   }
 
@@ -100,9 +112,11 @@
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
-    // Crisp nearly-overhead tournament camera angle (minimal distortion, strong 3D depth)
-    const BASE_CAM = new THREE.Vector3(0, 14.8, 2.8);
-    const INTRO_CAM = new THREE.Vector3(0, 11.4, 9.2);
+    let boardSz = (opts && opts.boardSize === 10) ? 10 : 8;
+    function baseCamFor(sz) { return new THREE.Vector3(0, 14.8 * (sz / 8), 2.8 * (sz / 8)); }
+    function introCamFor(sz) { return new THREE.Vector3(0, 11.4 * (sz / 8), 9.2 * (sz / 8)); }
+    const BASE_CAM = baseCamFor(boardSz);
+    const INTRO_CAM = introCamFor(boardSz);
     camera.position.copy(BASE_CAM);
     camera.lookAt(0, 0, 0);
 
@@ -164,8 +178,8 @@
     scene.add(boardGroup);
     boardGroup.add(squaresGroup, overlaysGroup, piecesGroup, fxGroup);
 
-    const hitPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(8, 8),
+    let hitPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(boardSz, boardSz),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     hitPlane.rotation.x = -Math.PI / 2;
@@ -173,10 +187,12 @@
     boardGroup.add(hitPlane);
 
     const sqToWorld = (idx, flipped) => {
-      const r = idx >> 3, c = idx & 7;
-      const vr = flipped ? 7 - r : r;
-      const vc = flipped ? 7 - c : c;
-      return { x: vc - 3.5, z: vr - 3.5 };
+      const s = boardSz;
+      const r = (idx / s) | 0, c = idx % s;
+      const vr = flipped ? (s - 1) - r : r;
+      const vc = flipped ? (s - 1) - c : c;
+      const off = (s - 1) / 2;
+      return { x: vc - off, z: vr - off };
     };
 
     const raycaster = new THREE.Raycaster();
@@ -198,6 +214,7 @@
     };
 
     let currentSkinBuilt = '';
+    let currentSizeBuilt = 0;
     let tileMeshes = [];
     let frameMesh = null;
     let pieceMeshes = new Map(); // sq -> Group
@@ -212,9 +229,17 @@
     let needsRender = true;
     let lastTime = 0;
 
-    function buildBoard(skinId) {
-      if (currentSkinBuilt === skinId && tileMeshes.length === 64) return;
+    function buildBoard(skinId, sz) {
+      const s = sz === 10 ? 10 : 8;
+      if (currentSkinBuilt === skinId && currentSizeBuilt === s && tileMeshes.length === s * s) return;
       currentSkinBuilt = skinId;
+      currentSizeBuilt = s;
+      boardSz = s;
+      BASE_CAM.copy(baseCamFor(s));
+      INTRO_CAM.copy(introCamFor(s));
+      if (!introStart) { camera.position.copy(BASE_CAM); camera.lookAt(0, 0, 0); }
+      hitPlane.geometry.dispose();
+      hitPlane.geometry = new THREE.PlaneGeometry(s, s);
       while (squaresGroup.children.length) squaresGroup.remove(squaresGroup.children[0]);
       tileMeshes = [];
 
@@ -223,43 +248,47 @@
       const dTex = loadTex(sdInfo.d);
 
       const matLight = new THREE.MeshStandardMaterial({
-        color: lTex ? 0xffffff : sdInfo.lc, map: lTex || null, roughness: skinId === 'carrara-marble' ? 0.24 : 0.42, metalness: 0.05,
+        color: lTex ? 0xffffff : sdInfo.lc, map: lTex || null, roughness: skinId === 'carrara-marble' || skinId === 'frosted-glass' ? 0.22 : 0.42, metalness: 0.05,
       });
       const matDark = new THREE.MeshStandardMaterial({
-        color: dTex ? 0xffffff : sdInfo.dc, map: dTex || null, roughness: skinId === 'carrara-marble' ? 0.22 : 0.40, metalness: 0.08,
+        color: dTex ? 0xffffff : sdInfo.dc, map: dTex || null, roughness: skinId === 'carrara-marble' || skinId === 'frosted-glass' ? 0.20 : 0.40, metalness: 0.08,
       });
 
+      const off = (s - 1) / 2;
+      const sd = s * 0.68;
+      key.shadow.camera.left = -sd; key.shadow.camera.right = sd;
+      key.shadow.camera.top = sd; key.shadow.camera.bottom = -sd;
+      key.shadow.camera.updateProjectionMatrix();
       const tileGeo = new THREE.BoxGeometry(1, 0.22, 1);
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
+      for (let r = 0; r < s; r++) {
+        for (let c = 0; c < s; c++) {
           const isDark = ((r + c) & 1) === 1;
           const m = new THREE.Mesh(tileGeo, isDark ? matDark : matLight);
-          m.position.set(c - 3.5, -0.11, r - 3.5);
+          m.position.set(c - off, -0.11, r - off);
           m.receiveShadow = true;
           squaresGroup.add(m);
           tileMeshes.push(m);
         }
       }
 
-      // Sculpted outer cabinet frame
+      // Sculpted outer cabinet frame (scales smoothly for 8x8 and 10x10)
       if (frameMesh) boardGroup.remove(frameMesh);
       frameMesh = new THREE.Group();
-      const fw = 8.48, fh = 0.34, t = 0.26;
+      const fw = s + 0.48, fh = 0.34, t = 0.26, half = s / 2 + 0.13;
       const fMat = new THREE.MeshStandardMaterial({ color: sdInfo.frame, roughness: 0.36, metalness: 0.22 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0xe8c48b, roughness: 0.28, metalness: 0.78 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: state.accent === 'cyan' ? 0x67e8f9 : 0xe8c48b, roughness: 0.28, metalness: 0.78 });
       [
-        [fw, fh, t, 0, -0.15, -4.13],
-        [fw, fh, t, 0, -0.15, 4.13],
-        [t, fh, fw - 2 * t, -4.13, -0.15, 0],
-        [t, fh, fw - 2 * t, 4.13, -0.15, 0],
+        [fw, fh, t, 0, -0.15, -half],
+        [fw, fh, t, 0, -0.15, half],
+        [t, fh, fw - 2 * t, -half, -0.15, 0],
+        [t, fh, fw - 2 * t, half, -0.15, 0],
       ].forEach(([w, h, d, x, y, z]) => {
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fMat);
         b.position.set(x, y, z);
         b.receiveShadow = true; b.castShadow = true;
         frameMesh.add(b);
       });
-      // Thin champagne-gold inlay trim line
-      const inlay = new THREE.Mesh(new THREE.BoxGeometry(8.06, 0.018, 8.06), trimMat);
+      const inlay = new THREE.Mesh(new THREE.BoxGeometry(s + 0.06, 0.018, s + 0.06), trimMat);
       inlay.position.set(0, -0.008, 0);
       frameMesh.add(inlay);
       boardGroup.add(frameMesh);
@@ -367,7 +396,7 @@
       pieceMeshes = new Map();
       const b = state.board;
       if (!b) return;
-      for (let i = 0; i < 64; i++) {
+      for (let i = 0; i < b.length; i++) {
         const v = b[i];
         if (!v) continue;
         const side = v > 0 ? 1 : -1;
@@ -557,12 +586,13 @@
       const hits = raycaster.intersectObject(hitPlane);
       if (!hits.length) return -1;
       const p = hits[0].point;
-      const vc = Math.floor(p.x + 4);
-      const vr = Math.floor(p.z + 4);
-      if (vc < 0 || vc > 7 || vr < 0 || vr > 7) return -1;
-      const r = state.flipped ? 7 - vr : vr;
-      const c = state.flipped ? 7 - vc : vc;
-      return r * 8 + c;
+      const s = boardSz;
+      const vc = Math.floor(p.x + s / 2);
+      const vr = Math.floor(p.z + s / 2);
+      if (vc < 0 || vc >= s || vr < 0 || vr >= s) return -1;
+      const r = state.flipped ? (s - 1) - vr : vr;
+      const c = state.flipped ? (s - 1) - vc : vc;
+      return r * s + c;
     }
 
     if (typeof ResizeObserver === 'function') {
@@ -575,13 +605,19 @@
     const onVis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!paused) scheduleLoop(); };
     document.addEventListener('visibilitychange', onVis);
 
-    buildBoard(state.skin);
+    buildBoard(state.skin, boardSz);
     resize();
 
     return {
       updateState(next) {
+        const prevAccent = state.accent;
         Object.assign(state, next || {});
-        buildBoard(state.skin);
+        const nextSz = state.board && state.board.length === 100 ? 10 : 8;
+        if (prevAccent !== state.accent) {
+          bloodGlow.color.setHex(state.accent === 'cyan' ? 0x38bdf8 : 0xc8233f);
+          currentSkinBuilt = '';
+        }
+        buildBoard(state.skin, nextSz);
         rebuildOverlays();
         syncPieces();
         if (!paused && !document.hidden) { renderOnce(); if (hasActiveMotion(performance.now())) scheduleLoop(); }

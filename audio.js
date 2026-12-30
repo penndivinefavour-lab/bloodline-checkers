@@ -5,12 +5,21 @@
 
   function createAudio(getPrefs) {
     let ctx = null;
+    let masterGain = null;
     let noiseBuf = null;
     let musicState = null;
 
     function prefs() {
       const p = typeof getPrefs === 'function' ? getPrefs() : {};
-      return { soundOn: p.soundOn !== false, musicOn: !!p.musicOn, hapticsOn: p.hapticsOn !== false };
+      const vol = typeof p.masterVolume === 'number' ? Math.max(0, Math.min(1, p.masterVolume)) : 0.85;
+      return { soundOn: p.soundOn !== false, musicOn: !!p.musicOn, hapticsOn: p.hapticsOn !== false, masterVolume: vol };
+    }
+
+    function setVolume(vol) {
+      const v = Math.max(0, Math.min(1, Number(vol)));
+      if (masterGain && ctx) {
+        try { masterGain.gain.setValueAtTime(v, ctx.currentTime); } catch (_) {}
+      }
     }
 
     function haptic(pat) {
@@ -22,7 +31,14 @@
     function ensureCtx() {
       const AC = root.AudioContext || root.webkitAudioContext;
       if (!AC) return null;
-      if (!ctx) ctx = new AC();
+      if (!ctx) {
+        ctx = new AC();
+        masterGain = ctx.createGain();
+        masterGain.gain.value = prefs().masterVolume;
+        masterGain.connect(ctx.destination);
+      } else if (masterGain) {
+        masterGain.gain.value = prefs().masterVolume;
+      }
       if (ctx.state === 'suspended') {
         try { ctx.resume(); } catch (_) {}
       }
@@ -46,7 +62,7 @@
         if (f2 && f2 !== f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
         g.gain.setValueAtTime(vol || 0.05, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(g).connect(c.destination);
+        o.connect(g).connect(masterGain || c.destination);
         o.start(t); o.stop(t + dur + 0.025);
       } catch (_) {}
     }
@@ -65,7 +81,7 @@
         const g = c.createGain();
         g.gain.setValueAtTime(vol || 0.14, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        src.connect(bp).connect(g).connect(c.destination);
+        src.connect(bp).connect(g).connect(masterGain || c.destination);
         src.start(t); src.stop(t + dur + 0.02);
       } catch (_) {}
     }
@@ -96,7 +112,7 @@
         lp.type = 'lowpass'; lp.frequency.value = 280; lp.Q.value = 1.6;
         master.gain.setValueAtTime(0.0001, c.currentTime);
         master.gain.linearRampToValueAtTime(0.024, c.currentTime + 1.4);
-        lp.connect(master).connect(c.destination);
+        lp.connect(master).connect(masterGain || c.destination);
 
         // Slow warm breathing LFO on filter cutoff
         const lfo = c.createOscillator(), lfoG = c.createGain();
@@ -197,6 +213,7 @@
         haptic([32, 24, 32]);
       },
       updateMusic,
+      setVolume,
       haptic,
     };
   }
