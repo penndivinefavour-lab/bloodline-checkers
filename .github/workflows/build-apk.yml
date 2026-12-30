@@ -29,7 +29,7 @@ jobs:
       - name: Bundle web assets into Android assets/www
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp index.html style.css app.js engine.js features.js puzzles.js audio.js scene3d.js hero3d.js supabase.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
+          cp index.html style.css app.js engine.js coach.js openings.js features.js puzzles.js audio.js scene3d.js hero3d.js supabase.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
           cp -r icons vendor assets android/app/src/main/assets/www/
 
       - name: Restore permanent release signing keystore

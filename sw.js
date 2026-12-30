@@ -1,10 +1,12 @@
-/* Bloodline Checker v6.0.0 — Offline Service Worker (PWA) */
-const CACHE_NAME = 'bloodline-checker-v6.0.0';
+/* Bloodline Checker v7.0.0 — Offline Service Worker (PWA) */
+const CACHE_NAME = 'bloodline-checker-v7.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
   './engine.js',
+  './coach.js',
+  './openings.js',
   './puzzles.js',
   './features.js',
   './hero3d.js',

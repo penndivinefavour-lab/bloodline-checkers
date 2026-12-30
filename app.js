@@ -6,6 +6,7 @@
 
   const E = window.CheckersEngine;
   const F = window.CheckersFeatures;
+  const Coach = window.BloodlineCoach;
   const Online = window.CheckersOnline;
   const SB = window.BloodlineSupabase;
   const RED = E.RED, IVORY = E.IVORY, DRAW = 2;
@@ -20,15 +21,23 @@
   let currentUser = null;
 
   // Game state
-  let mode = 'ai';           // 'ai' | 'campaign' | 'local' | 'puzzle' | 'lesson' | 'online'
+  let mode = 'ai';           // 'ai' | 'campaign' | 'local' | 'puzzle' | 'lesson' | 'vlesson' | 'opening' | 'online'
   let campaignLevelId = null;
+  let localCupActive = false;
   let levelTier = 'easy';
   let trainingTab = 'lessons';
   let playClass = profile.playClass || 'classic';
-  let ruleset = playClass === 'bloodmoon' ? 'bloodmoon' : 'classic';
+  const rulesetForClass = (cid) => {
+    const pc = (F.PLAY_CLASSES || []).find((x) => x.id === cid);
+    return (pc && pc.ruleset) ? pc.ruleset : (cid === 'bloodmoon' ? 'bloodmoon' : 'english');
+  };
+  let ruleset = rulesetForClass(playClass);
   let timerSec = playClass === 'blitz' ? 45 : 0;
   let level = 'easy';
-  let board = E.initialBoard();
+  let board = E.initialBoard(ruleset);
+  let replayFlip = false, replaySpeedMs = 650;
+  let kbIdx = -1;
+  let lastCoachFeedback = null;
   let turn = RED;
   let selected = null;
   let chain = null;
@@ -113,12 +122,13 @@
   const sideName = (s) => (s === RED ? 'Crimson' : 'Ivory');
   const svgIco = (name, cls) => '<svg class="ui-ico' + (cls ? ' ' + cls : '') + '"><use href="#ico-' + name + '"/></svg>';
   const bloodKey = (s) => (s === RED ? 'red' : 'ivory');
-  const viewRow = (r) => (flipped ? 7 - r : r);
-  const viewCol = (c) => (flipped ? 7 - c : c);
+  const bSz = () => E.getRuleset(ruleset).size;
+  const viewRow = (r) => (flipped ? (bSz() - 1) - r : r);
+  const viewCol = (c) => (flipped ? (bSz() - 1) - c : c);
   const activeShieldedFor = (mSide) => (ruleset === 'bloodmoon' ? shields[bloodKey(E.opponent(mSide))] : -1);
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const sqName = (i) => String.fromCharCode(97 + (i & 7)) + (8 - (i >> 3));
-  const coordText = (f, t, cap) => sqName(f) + (cap ? '×' : '-') + sqName(t);
+  const sqName = (i, sz) => E.sqLabel(i, sz || bSz());
+  const coordText = (f, t, cap, sz) => sqName(f, sz) + (cap ? '×' : '-') + sqName(t, sz);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const canUseWebGL = () => !!(window.BloodlineScene3D && window.BloodlineScene3D.hasWebGL && window.BloodlineScene3D.hasWebGL());
   const isBoard3DActive = () => !!(profile.board3D && profile.graphicsQuality !== 'lite' && !scene3dUnavailable && canUseWebGL());
@@ -198,6 +208,7 @@
       skin: profile.boardSkin || 'walnut-maple',
       pieceStyle: profile.pieceStyle || 'resin',
       uiMode: profile.uiMode || 'dark',
+      accent: profile.themeAccent || 'crimson',
       selected,
       lastMove,
       hintMove,
@@ -211,12 +222,25 @@
   /* ==================== APPEARANCE & CURRENCY ==================== */
   function applyAppearance() {
     document.documentElement.setAttribute('data-mode', profile.uiMode === 'light' ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-accent', profile.themeAccent === 'cyan' ? 'cyan' : 'crimson');
+    document.documentElement.setAttribute('data-motion', profile.reducedMotion ? 'reduced' : 'full');
+    document.documentElement.setAttribute('data-contrast', profile.highContrast ? 'high' : 'normal');
     document.documentElement.setAttribute('data-skin', profile.boardSkin || 'walnut-maple');
     document.documentElement.setAttribute('data-pieces', profile.pieceStyle || 'resin');
-    const mc = $('metaThemeColor'); if (mc) mc.content = profile.uiMode === 'light' ? '#F7F1F2' : '#090305';
+    const mc = $('metaThemeColor'); if (mc) mc.content = profile.uiMode === 'light' ? '#F7F1F2' : (profile.themeAccent === 'cyan' ? '#070C14' : '#090305');
     $('modeIcon').innerHTML = svgIco(profile.uiMode === 'light' ? 'moon' : 'sun');
     document.querySelectorAll('#uiModeSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.uimode === profile.uiMode));
+    document.querySelectorAll('#accentSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.accent === (profile.themeAccent || 'crimson')));
     document.querySelectorAll('#qualitySwitch button').forEach((b) => b.classList.toggle('active', b.dataset.quality === (profile.graphicsQuality || 'cinematic')));
+    if (snd && snd.setVolume) snd.setVolume(typeof profile.masterVolume === 'number' ? profile.masterVolume : 0.85);
+    const vSl = $('volumeSlider'), vLbl = $('volumePctLbl');
+    if (vSl) vSl.value = String(Math.round((typeof profile.masterVolume === 'number' ? profile.masterVolume : 0.85) * 100));
+    if (vLbl) vLbl.textContent = (vSl ? vSl.value : '85') + '%';
+    const cSel = $('coachLevelSelect'); if (cSel) cSel.value = profile.coachLevel || 'beginner';
+    const tCoach = $('toggleCoach'); if (tCoach) tCoach.checked = profile.coachOn !== false;
+    const tRM = $('toggleReducedMotion'); if (tRM) tRM.checked = !!profile.reducedMotion;
+    const tHC = $('toggleHighContrast'); if (tHC) tHC.checked = !!profile.highContrast;
+    const tAd = $('toggleAdaptiveAI'); if (tAd) tAd.checked = !!profile.adaptiveAI;
     const gNote = $('graphicsNote');
     if (gNote) {
       const rType = hero3d && hero3d.getRendererType ? hero3d.getRendererType().toUpperCase() : '2D';
@@ -232,7 +256,12 @@
     $('shopCoins').textContent = String(profile.coins);
     $('shopHints').textContent = String(profile.hints);
     $('dailyDot').hidden = !F.canClaimDaily(profile);
-    $('homeElo').textContent = String(profile.elo);
+    const rsKey = (ruleset === 'brazilian' || ruleset === 'russian' || ruleset === 'international') ? ruleset : 'english';
+    const eloVal = (profile.ratingsByVariant && profile.ratingsByVariant[rsKey]) || profile.elo || 1000;
+    $('homeElo').textContent = String(eloVal);
+    const lg = F.leagueForXp ? F.leagueForXp(profile.xp || 0) : { tier: { name: 'Bronze' } };
+    const lv = F.levelForXp ? F.levelForXp(profile.xp || 0) : 1;
+    const hl = $('homeLeagueChip'); if (hl) hl.textContent = lg.tier.name + ' · Lv.' + lv;
     $('homeStars').textContent = F.totalStars(profile) + '/45';
   }
 
@@ -267,7 +296,7 @@
       b.className = 'loadout-card' + (playClass === c.id ? ' active' : '');
       const ico = c.id === 'bloodmoon' ? 'bloodmoon' : (c.id === 'blitz' ? 'blitz' : 'classic');
       b.innerHTML = '<span class="lc-ico">' + svgIco(ico, playClass === c.id ? 'blood' : 'gold') + '</span><strong>' + c.name + '</strong><small>' + c.desc + '</small>';
-      b.addEventListener('click', () => { playClass = c.id; profile.playClass = c.id; F.saveProfile(profile); snd.select(); renderHome(); });
+      b.addEventListener('click', () => { playClass = c.id; ruleset = rulesetForClass(c.id); timerSec = c.timer || 0; profile.playClass = c.id; profile.ruleset = ruleset; F.saveProfile(profile); snd.select(); renderHome(); syncCurrency(); });
       strip.appendChild(b);
     });
     $('homeApkBtn').hidden = IS_APK;
@@ -279,6 +308,24 @@
   function renderLevels() {
     $('levelsStarCount').textContent = String(F.totalStars(profile));
     document.querySelectorAll('#levelTierTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tier === levelTier));
+    // 6-tier Quick AI Match strip
+    const aiStrip = $('aiTierStrip');
+    if (aiStrip) {
+      aiStrip.innerHTML = '';
+      const qv = $('quickVariantBadge'); if (qv) qv.textContent = E.getRuleset(ruleset).name + ' (' + bSz() + '×' + bSz() + ')';
+      const activeLv = profile.adaptiveAI && F.AI_TIERS[profile.adaptiveTierIdx || 1] ? F.AI_TIERS[profile.adaptiveTierIdx || 1].id : level;
+      (F.AI_TIERS || []).forEach((t) => {
+        const tb = document.createElement('button'); tb.type = 'button';
+        tb.className = 'ai-tier-btn' + (activeLv === t.id ? ' active' : '');
+        tb.innerHTML = '<span>' + t.name + '</span><small>' + t.rating + '</small>';
+        tb.addEventListener('click', () => {
+          level = t.id;
+          if (profile.adaptiveAI) { profile.adaptiveTierIdx = F.AI_TIERS.indexOf(t); F.saveProfile(profile); }
+          snd.select(); renderLevels();
+        });
+        aiStrip.appendChild(tb);
+      });
+    }
     const grid = $('levelsGrid'); grid.innerHTML = '';
     F.CAMPAIGN_LEVELS.filter((l) => l.tier === levelTier).forEach((lvl) => {
       const unlocked = F.isLevelUnlocked(profile, lvl.id);
@@ -331,6 +378,24 @@
         b.addEventListener('click', () => startLesson(i));
         grid.appendChild(b);
       });
+    } else if (trainingTab === 'vlessons') {
+      (F.getVariantLessons ? F.getVariantLessons() : []).forEach((les, i) => {
+        const done = (profile.doneLessons || []).indexOf(les.id) !== -1;
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'train-card' + (done ? ' done' : '');
+        b.innerHTML = '<span class="tc-ico">' + svgIco(done ? 'check' : 'crown', done ? '' : 'gold') + '</span><strong>' + les.title + (done ? ' ✓' : '') + '</strong><small>' + les.ruleset.toUpperCase() + ' · +20 ' + svgIco('coin', 'sm gold') + '</small>';
+        b.addEventListener('click', () => startVariantLesson(i));
+        grid.appendChild(b);
+      });
+    } else if (trainingTab === 'openings') {
+      (F.getOpenings ? F.getOpenings() : []).forEach((op, i) => {
+        const done = (profile.doneOpenings || []).indexOf(op.id) !== -1;
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'train-card' + (done ? ' done' : '');
+        b.innerHTML = '<span class="tc-ico">' + svgIco(done ? 'check' : 'levels', done ? '' : 'blood') + '</span><strong>' + op.name + (done ? ' ✓' : '') + '</strong><small>' + op.ruleset.toUpperCase() + ' · ' + op.moves + '</small>';
+        b.addEventListener('click', () => startOpening(i));
+        grid.appendChild(b);
+      });
     } else {
       allP.forEach((p, globalIdx) => {
         if (p.tier !== trainingTab) return;
@@ -346,17 +411,35 @@
 
   function startLesson(i) {
     const les = F.getLessons()[i]; if (!les) return;
-    mode = 'lesson'; lessonIdx = i; ruleset = 'classic'; timerSec = 0; puzzleSolvedNow = false;
+    mode = 'lesson'; lessonIdx = i; ruleset = 'english'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
     stopTimer(); animToken++; requestId++; pendingRequest = null;
     board = new Int8Array(les.board); turn = 1; winner = 0; winReason = '';
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null;
     history = []; capturedByRed = []; capturedByIvory = []; undoStack = []; busy = false; flipped = false;
     resetRepetition(); showView('game');
   }
+  function startVariantLesson(i) {
+    const les = (F.getVariantLessons ? F.getVariantLessons() : [])[i]; if (!les) return;
+    mode = 'vlesson'; lessonIdx = i; ruleset = les.ruleset || 'brazilian'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
+    stopTimer(); animToken++; requestId++; pendingRequest = null;
+    board = new Int8Array(les.board); turn = les.turn || 1; winner = 0; winReason = '';
+    selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null;
+    history = []; capturedByRed = []; capturedByIvory = []; undoStack = []; busy = false; flipped = false;
+    resetRepetition(); showView('game');
+  }
+  function startOpening(i) {
+    const op = (F.getOpenings ? F.getOpenings() : [])[i]; if (!op) return;
+    mode = 'opening'; lessonIdx = i; ruleset = op.ruleset || 'english'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
+    stopTimer(); animToken++; requestId++; pendingRequest = null;
+    board = E.initialBoard(ruleset); turn = 1; winner = 0; winReason = '';
+    selected = null; chain = null; legalCache = []; lastMove = null; hintMove = { from: op.from, to: op.to };
+    history = []; capturedByRed = []; capturedByIvory = []; undoStack = []; busy = false; flipped = false;
+    resetRepetition(); showView('game');
+  }
   function startPuzzle(idx) {
     const allP = F.getPuzzles(); if (!allP.length) return;
     mode = 'puzzle'; puzzleIdx = (idx + allP.length) % allP.length;
-    const p = allP[puzzleIdx]; ruleset = 'classic'; timerSec = 0; puzzleSolvedNow = false;
+    const p = allP[puzzleIdx]; ruleset = 'english'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
     stopTimer(); animToken++; requestId++; pendingRequest = null;
     board = new Int8Array(p.board); turn = 1; winner = 0; winReason = '';
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null;
@@ -381,24 +464,31 @@
     });
   }
   function openReplay(rep) {
-    replayData = rep; replayStep = 0;
+    replayData = rep; replayStep = 0; replayFlip = false;
     $('replayPlayerCard').hidden = false;
     $('replayTitle').textContent = rep.title;
+    const rs = E.getRuleset(rep.ruleset || 'english');
+    const rb = $('replayRulesetBadge'); if (rb) rb.textContent = rs.name + ' (' + rs.size + '×' + rs.size + ')';
     renderReplayFrame();
   }
   function renderReplayFrame() {
     if (!replayData) return;
-    let b = E.initialBoard();
+    const rs = E.getRuleset(replayData.ruleset || 'english');
+    const sz = rs.size;
+    let b = E.initialBoard(rs.id);
     for (let i = 0; i < replayStep; i++) {
       const mv = replayData.moves[i];
       if (mv && mv.move) b = E.applyMove(b, mv.move);
     }
     const mb = $('replayBoard'); mb.innerHTML = '';
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
+    mb.style.setProperty('--rbsz', String(sz));
+    for (let vr = 0; vr < sz; vr++) {
+      for (let vc = 0; vc < sz; vc++) {
+        const r = replayFlip ? (sz - 1) - vr : vr;
+        const c = replayFlip ? (sz - 1) - vc : vc;
         const sq = document.createElement('div');
         sq.className = 'mini-sq ' + (((r + c) & 1) ? 'd' : 'l');
-        const v = b[r * 8 + c];
+        const v = b[r * sz + c];
         if (v) {
           const pc = document.createElement('div');
           pc.className = 'mini-pc ' + (v > 0 ? 'r' : 'w');
@@ -408,13 +498,54 @@
         mb.appendChild(sq);
       }
     }
+    const sideToMove = replayStep % 2 === 0 ? RED : IVORY;
+    const raw = E.quickEval(b, sideToMove, rs.id);
+    const rf = $('replayEvalFill'), rl = $('replayEvalLbl'), rc = $('replayCoachNote');
+    if (rf) rf.style.width = Math.max(5, Math.min(95, 50 + Math.tanh(raw / 320) * 45)).toFixed(1) + '%';
+    if (rl) rl.textContent = Math.abs(raw) < 12 ? 'Even' : ((raw > 0 ? 'C +' : 'I +') + (Math.abs(raw) / 100).toFixed(1));
+    if (rc && Coach) {
+      const tip = Coach.explainPosition(b, sideToMove, rs.id, { coachLevel: profile.coachLevel || 'beginner' });
+      rc.textContent = tip ? (tip.tag + ': ' + tip.text) : '';
+    }
     $('replayCounter').textContent = replayStep + ' / ' + replayData.moves.length;
     $('replayMoveLabel').textContent = replayStep === 0 ? 'Start position' : (replayStep + '. ' + replayData.moves[replayStep - 1].text);
   }
 
   /* ==================== RANK & SUPABASE ==================== */
   async function renderRank() {
-    $('rankMyElo').textContent = profile.elo + ' ELO';
+    const lg = F.leagueForXp ? F.leagueForXp(profile.xp || 0) : { tier: { name: 'Bronze' }, next: null, pct: 0, xp: 0 };
+    const lv = F.levelForXp ? F.levelForXp(profile.xp || 0) : 1;
+    $('rankMyElo').textContent = ((profile.ratingsByVariant && profile.ratingsByVariant.english) || profile.elo) + ' ELO';
+    const rlt = $('rankLeagueText'); if (rlt) rlt.textContent = lg.tier.name + ' · Level ' + lv + ' · ' + lg.xp + ' XP';
+    const rxf = $('rankXpFill'); if (rxf) rxf.style.width = lg.pct + '%';
+    const rxn = $('rankXpNext'); if (rxn) rxn.textContent = lg.next ? ((lg.next.minXp - lg.xp) + ' XP to ' + lg.next.name) : 'Max tier reached!';
+    const vrg = $('variantRatingsGrid');
+    if (vrg) {
+      const rbv = profile.ratingsByVariant || { english: profile.elo || 1000, brazilian: 1000, russian: 1000, international: 1000 };
+      vrg.innerHTML = [['english', 'English 8×8'], ['brazilian', 'Brazilian 8×8'], ['russian', 'Russian 8×8'], ['international', 'Intl 10×10']]
+        .map(([k, lbl]) => '<div class="vr-tile"><small>' + lbl + '</small><strong>' + (rbv[k] || 1000) + '</strong></div>').join('');
+    }
+    const cupBox = $('localCupBox');
+    if (cupBox && F.loadLocalTournament) {
+      const t = F.loadLocalTournament();
+      if (!t || t.status !== 'active') {
+        const msg = t && t.status === 'champion' ? 'Champion! Ready for a new Cup.' : (t && t.status === 'eliminated' ? 'Eliminated — try again!' : '3-round offline practice bracket against calibrated AI (no fake live players).');
+        cupBox.innerHTML = '<p class="view-sub" style="margin:0 0 8px">' + msg + '</p><button id="startCupBtn" class="btn-primary sm" type="button">Start Local Cup (' + E.getRuleset(ruleset).shortName + ')</button>';
+        $('startCupBtn').addEventListener('click', () => { F.createLocalTournament(ruleset, profile.name); renderRank(); });
+      } else {
+        cupBox.innerHTML = '<div class="cup-round-list">' + t.opponents.map((op, i) => {
+          const h = t.history[i];
+          const cls = h ? (h.won ? 'done' : '') : (i === t.round ? 'active' : '');
+          const st = h ? (h.won ? 'Won ✓' : 'Lost') : (i === t.round ? 'Next' : 'Locked');
+          return '<div class="cup-row ' + cls + '"><span>R' + (i + 1) + ' · ' + op.name + '</span><strong>' + st + '</strong></div>';
+        }).join('') + '</div><button id="playCupRoundBtn" class="btn-primary sm" type="button">Play Round ' + (t.round + 1) + '</button>';
+        $('playCupRoundBtn').addEventListener('click', () => {
+          const op = t.opponents[t.round];
+          mode = 'ai'; localCupActive = true; campaignLevelId = null; level = op.level; ruleset = t.ruleset || 'english'; timerSec = 0; flipped = false;
+          resetBoardState(); showView('game');
+        });
+      }
+    }
     $('rankMyW').textContent = String(profile.wins);
     $('rankMyL').textContent = String(profile.losses);
     $('rankMyP').textContent = String(profile.solvedPuzzles.length);
@@ -578,7 +709,7 @@
   }
 
   /* ==================== BOARD & FX ==================== */
-  function sqCenterPct(i) { return { x: ((viewCol(i & 7) + 0.5) / 8) * 100, y: ((viewRow(i >> 3) + 0.5) / 8) * 100 }; }
+  function sqCenterPct(i) { const s = bSz(); return { x: ((viewCol(E.colOf(i, s)) + 0.5) / s) * 100, y: ((viewRow(E.rowOf(i, s)) + 0.5) / s) * 100 }; }
   function spawnRing(i, col) { const p = sqCenterPct(i), el = document.createElement('div'); el.className = 'fx-ring'; el.style.left = p.x + '%'; el.style.top = p.y + '%'; if (col) el.style.borderColor = col; fxLayer.appendChild(el); setTimeout(() => el.remove(), 460); }
   function spawnFloat(i, txt, col) { const p = sqCenterPct(i), el = document.createElement('div'); el.className = 'fx-float'; el.textContent = txt; el.style.left = Math.max(16, Math.min(84, p.x)) + '%'; el.style.top = Math.max(12, Math.min(88, p.y)) + '%'; if (col) el.style.color = col; fxLayer.appendChild(el); setTimeout(() => el.remove(), 950); }
   function shakeBoard() { boardFrame.classList.remove('shake'); void boardFrame.offsetWidth; boardFrame.classList.add('shake'); setTimeout(() => boardFrame.classList.remove('shake'), 280); }
@@ -587,44 +718,51 @@
   function trackRepetition(hadCapOrMan) { if (hadCapOrMan) { quietHalfMoves = 0; positionCounts = new Map(); } else quietHalfMoves++; const k = E.positionKey(board, E.opponent(turn)), c = (positionCounts.get(k) || 0) + 1; positionCounts.set(k, c); return c; }
   function isMyTurn() {
     if (winner || busy) return false;
-    if (mode === 'puzzle' || mode === 'lesson') return !puzzleSolvedNow && turn === RED;
+    if (mode === 'puzzle' || mode === 'lesson' || mode === 'vlesson' || mode === 'opening') return !puzzleSolvedNow && turn === RED;
     if (mode === 'ai' || mode === 'campaign') return turn === RED;
     if (mode === 'local') return true;
     return mode === 'online' && netState.connected && turn === mySide;
   }
 
   function buildBoardDOM() {
+    const sz = bSz();
     boardEl.innerHTML = '';
-    for (let vr = 0; vr < 8; vr++) for (let vc = 0; vc < 8; vc++) {
-      const r = viewRow(vr), c = viewCol(vc), i = r * 8 + c, dark = ((r + c) & 1) === 1;
+    boardEl.style.setProperty('--bsz', String(sz));
+    boardEl.setAttribute('aria-label', sz + ' by ' + sz + ' checkers board');
+    const wrapEl = boardEl.closest('.board-wrap');
+    if (wrapEl) wrapEl.style.setProperty('--bsz', String(sz));
+    for (let vr = 0; vr < sz; vr++) for (let vc = 0; vc < sz; vc++) {
+      const r = viewRow(vr), c = viewCol(vc), i = r * sz + c, dark = ((r + c) & 1) === 1;
       const sq = document.createElement('div'); sq.className = 'square ' + (dark ? 'dark playable' : 'light');
-      if (dark && ruleset === 'bloodmoon' && ALTARS.indexOf(i) !== -1 && mode !== 'puzzle' && mode !== 'lesson') sq.classList.add('altar');
-      sq.dataset.square = String(i); boardEl.appendChild(sq);
+      if (dark && ruleset === 'bloodmoon' && ALTARS.indexOf(i) !== -1 && mode !== 'puzzle' && mode !== 'lesson' && mode !== 'vlesson' && mode !== 'opening') sq.classList.add('altar');
+      sq.dataset.square = String(i);
+      sq.setAttribute('aria-label', E.sqLabel(i, sz));
+      boardEl.appendChild(sq);
     }
     const l = document.createElement('div'); l.className = 'pieces-layer'; l.id = 'piecesLayer'; boardEl.appendChild(l);
     const left = document.querySelector('.coords-left'), bot = document.querySelector('.coords-bottom');
     left.innerHTML = ''; bot.innerHTML = '';
-    for (let vr = 0; vr < 8; vr++) { const s = document.createElement('span'); s.textContent = String(8 - viewRow(vr)); left.appendChild(s); }
-    for (let vc = 0; vc < 8; vc++) { const s = document.createElement('span'); s.textContent = String.fromCharCode(97 + viewCol(vc)); bot.appendChild(s); }
+    for (let vr = 0; vr < sz; vr++) { const s = document.createElement('span'); s.textContent = String(sz - viewRow(vr)); left.appendChild(s); }
+    for (let vc = 0; vc < sz; vc++) { const s = document.createElement('span'); s.textContent = String.fromCharCode(97 + viewCol(vc)); bot.appendChild(s); }
   }
   const squareEl = (i) => boardEl.querySelector('.square[data-square="' + i + '"]');
-  const posTransform = (pos) => 'translate(' + viewCol(pos & 7) * 100 + '%,' + viewRow(pos >> 3) * 100 + '%)';
+  const posTransform = (pos) => { const s = bSz(); return 'translate(' + viewCol(E.colOf(pos, s)) * 100 + '%,' + viewRow(E.rowOf(pos, s)) * 100 + '%)'; };
   function makePieceEl(pos, side, king, id) {
     const el = document.createElement('div'); el.className = 'piece ' + (side === RED ? 'red' : 'ivory'); el.style.transform = posTransform(pos);
     el.innerHTML = '<div class="disc">' + (king ? '<span class="crown">♛</span>' : '') + '</div>';
     $('piecesLayer').appendChild(el); pieces.set(id, { el, pos, side, king, id }); return el;
   }
-  function rebuildPieces() { nextPieceId = 1; pieces = new Map(); const l = $('piecesLayer'); if (!l) return; l.innerHTML = ''; for (let i = 0; i < 64; i++) if (board[i]) makePieceEl(i, E.sideOf(board[i]), E.isKing(board[i]), nextPieceId++); applyBadges(); }
+  function rebuildPieces() { nextPieceId = 1; pieces = new Map(); const l = $('piecesLayer'); if (!l) return; l.innerHTML = ''; for (let i = 0; i < board.length; i++) if (board[i]) makePieceEl(i, E.sideOf(board[i]), E.isKing(board[i]), nextPieceId++); applyBadges(); }
   function applyBadges() {
     for (const p of pieces.values()) {
       p.el.classList.toggle('shielded', ruleset === 'bloodmoon' && (shields.red === p.pos || shields.ivory === p.pos));
-      const canE = activeAbility === 'eclipse' && p.side === turn && !p.king && ((turn === RED && (p.pos >> 3) <= 3) || (turn === IVORY && (p.pos >> 3) >= 4));
+      const canE = activeAbility === 'eclipse' && p.side === turn && !p.king && ((turn === RED && E.rowOf(p.pos, 8) <= 3) || (turn === IVORY && E.rowOf(p.pos, 8) >= 4));
       p.el.classList.toggle('ability-pick', (activeAbility === 'shield' && p.side === turn) || canE);
     }
   }
   function syncPieces() {
     const needed = new Map();
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < board.length; i++) {
       const v = board[i]; if (!v) continue;
       const side = E.sideOf(v), king = E.isKing(v);
       let m = null; for (const p of pieces.values()) if (!needed.has(p.id) && p.pos === i && p.side === side && p.king === king) { m = p; break; }
@@ -692,14 +830,15 @@
   function sqFromPoint(cx, cy) {
     const r = boardEl.getBoundingClientRect();
     if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return -1;
-    const vc = Math.floor(((cx - r.left) / r.width) * 8), vr = Math.floor(((cy - r.top) / r.height) * 8);
-    return (vc < 0 || vc > 7 || vr < 0 || vr > 7) ? -1 : viewRow(vr) * 8 + viewCol(vc);
+    const sz = bSz();
+    const vc = Math.floor(((cx - r.left) / r.width) * sz), vr = Math.floor(((cy - r.top) / r.height) * sz);
+    return (vc < 0 || vc >= sz || vr < 0 || vr >= sz) ? -1 : viewRow(vr) * sz + viewCol(vc);
   }
   boardEl.addEventListener('pointerdown', (e) => {
     if ((e.button !== 0 && e.pointerType === 'mouse') || !isMyTurn() || activeAbility) return;
     const idx = sqFromPoint(e.clientX, e.clientY);
     if (idx < 0 || !board[idx] || E.sideOf(board[idx]) !== turn) return;
-    const legal = chain ? legalCache : E.legalMoves(board, turn, idx, activeShieldedFor(turn));
+    const legal = chain ? legalCache : E.legalMoves(board, turn, undefined, activeShieldedFor(turn), ruleset).filter((m) => m.from === idx);
     if (!legal.length || (chain && idx !== chain.at)) return;
     const p = findPieceAt(idx); if (!p) return;
     drag = { id: e.pointerId, from: idx, p, sx: e.clientX, sy: e.clientY, r: boardEl.getBoundingClientRect(), moved: false };
@@ -708,12 +847,12 @@
   boardEl.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 8) {
-      drag.moved = true; selected = drag.from; legalCache = chain ? legalCache : E.legalMoves(board, turn, drag.from, activeShieldedFor(turn));
+      drag.moved = true; selected = drag.from; legalCache = chain ? legalCache : E.legalMoves(board, turn, undefined, activeShieldedFor(turn), ruleset).filter((m) => m.from === drag.from);
       hintMove = null; drag.p.el.classList.add('dragging'); renderGame();
     }
     if (drag.moved) {
-      const sq = drag.r.width / 8;
-      drag.p.el.style.transform = 'translate(' + (((e.clientX - drag.r.left - sq / 2) / drag.r.width) * 800) + '%,' + (((e.clientY - drag.r.top - sq / 2) / drag.r.height) * 800) + '%)';
+      const sz = bSz(), sq = drag.r.width / sz;
+      drag.p.el.style.transform = 'translate(' + (((e.clientX - drag.r.left - sq / 2) / drag.r.width) * (sz * 100)) + '%,' + (((e.clientY - drag.r.top - sq / 2) / drag.r.height) * (sz * 100)) + '%)';
     }
   });
   const endDrag = (e) => {
@@ -722,7 +861,7 @@
     if (d.moved) {
       suppressNextClick = true; setTimeout(() => { suppressNextClick = false; }, 110);
       const drop = sqFromPoint(e.clientX, e.clientY);
-      if (drop >= 0 && legalCache.some((m) => m.path[1] === drop)) handleSquareAction(drop);
+      if (drop >= 0 && legalCache.some((m) => m.path[chain ? chain.step + 1 : 1] === drop)) handleSquareAction(drop);
       else { d.p.el.style.transform = posTransform(d.p.pos); renderGame(); }
     }
   };
@@ -733,7 +872,7 @@
   function stopTimer() { if (timerHandle) { clearInterval(timerHandle); timerHandle = null; } $('turnTimer').hidden = true; $('turnTimer').classList.remove('warn'); }
   function startTimer(resumeSec) {
     stopTimer();
-    if (!timerSec || winner || disconnectTimer || mode === 'puzzle' || mode === 'lesson' || (mode === 'online' && !netState.connected)) return;
+    if (!timerSec || winner || disconnectTimer || mode === 'puzzle' || mode === 'lesson' || mode === 'vlesson' || mode === 'opening' || (mode === 'online' && !netState.connected)) return;
     remainingSec = (typeof resumeSec === 'number' && resumeSec > 0) ? Math.min(timerSec, resumeSec) : timerSec;
     $('turnTimer').hidden = false;
     $('turnTimer').textContent = Math.floor(remainingSec / 60) + ':' + String(remainingSec % 60).padStart(2, '0');
@@ -799,16 +938,20 @@
     if (hintMove) { squareEl(hintMove.from)?.classList.add('hint-from'); squareEl(hintMove.to)?.classList.add('hint-to'); }
     if (selected !== null) {
       squareEl(selected)?.classList.add('selected'); findPieceAt(selected)?.el.classList.add('selected');
-      const map = new Map(); for (const m of legalCache) map.set(m.path[1], m.captures.length ? 'capture' : 'quiet');
+      const stepIdx = chain ? chain.step + 1 : 1;
+      const map = new Map(); for (const m of legalCache) { const tgt = m.path[stepIdx]; if (tgt !== undefined) map.set(tgt, m.captures.length ? 'capture' : 'quiet'); }
       for (const [d, k] of map) { const s = squareEl(d); if (s) { s.classList.add('target', k); const h = document.createElement('span'); h.className = 'hint ' + k; s.appendChild(h); } }
     }
+    if (kbIdx >= 0) squareEl(kbIdx)?.classList.add('kb-focus');
 
+    const rsObj = E.getRuleset(ruleset);
     const cLvl = mode === 'campaign' ? F.CAMPAIGN_LEVELS.find((l) => l.id === campaignLevelId) : null;
-    $('gameModeTitle').textContent = mode === 'lesson' ? ('Lesson ' + (lessonIdx + 1)) : (mode === 'puzzle' ? ('Puzzle #' + (puzzleIdx + 1)) : (cLvl ? cLvl.name : (mode === 'online' ? 'Online Match' : (mode === 'local' ? '2 Players' : level.toUpperCase() + ' AI'))));
-    $('statusText').textContent = winner === DRAW ? 'Draw' : (winner ? (winReason === 'opponent-left' ? 'Opponent left — You win!' : sideName(winner) + ' won!') : (mode === 'puzzle' || mode === 'lesson' ? (puzzleSolvedNow ? 'Solved!' : 'Your turn') : (busy ? 'Thinking…' : (isMyTurn() ? 'Your turn' : oppName + '’s turn'))));
-    $('forcedBadge').hidden = !(!winner && !busy && isMyTurn() && E.legalMoves(board, turn, undefined, activeShieldedFor(turn)).some((m) => m.captures.length));
+    const isDrill = mode === 'puzzle' || mode === 'lesson' || mode === 'vlesson' || mode === 'opening';
+    $('gameModeTitle').textContent = mode === 'lesson' ? ('Lesson ' + (lessonIdx + 1)) : (mode === 'vlesson' ? ('Variant Lesson') : (mode === 'opening' ? 'Opening Academy' : (mode === 'puzzle' ? ('Puzzle #' + (puzzleIdx + 1)) : (cLvl ? cLvl.name : (mode === 'online' ? ('Online · ' + rsObj.shortName) : (mode === 'local' ? ('2P · ' + rsObj.shortName) : (level.toUpperCase() + ' · ' + rsObj.shortName)))))));
+    $('statusText').textContent = winner === DRAW ? 'Draw' : (winner ? (winReason === 'opponent-left' ? 'Opponent left — You win!' : sideName(winner) + ' won!') : (isDrill ? (puzzleSolvedNow ? 'Solved!' : rsObj.name) : (busy ? 'Thinking…' : (isMyTurn() ? 'Your turn' : oppName + '’s turn'))));
+    $('forcedBadge').hidden = !(!winner && !busy && isMyTurn() && E.legalMoves(board, turn, undefined, activeShieldedFor(turn), ruleset).some((m) => m.captures.length));
     $('oppAvatar').innerHTML = cLvl ? svgIco(cLvl.tier === 'hard' ? 'crown' : (cLvl.ruleset === 'bloodmoon' ? 'bloodmoon' : (cLvl.timer ? 'blitz' : 'classic')), 'gold') : svgIco(mode === 'online' ? 'online' : (mode === 'local' ? 'users' : 'bot'), 'gold');
-    $('oppNameText').textContent = cLvl ? cLvl.name : (mode === 'online' ? oppName : (mode === 'local' ? 'Player 2' : (mode === 'puzzle' || mode === 'lesson' ? 'Training Board' : level.toUpperCase() + ' AI')));
+    $('oppNameText').textContent = cLvl ? cLvl.name : (mode === 'online' ? oppName : (mode === 'local' ? 'Player 2' : (isDrill ? 'Training Board' : level.toUpperCase() + ' AI')));
     $('selfNameText').textContent = profile.name || 'You';
     $('selfTurnInd').classList.toggle('active', !winner && isMyTurn());
     $('oppTurnInd').classList.toggle('active', !winner && !isMyTurn() && mode !== 'puzzle' && mode !== 'lesson');
@@ -829,11 +972,11 @@
     fill('selfCapturedTray', iAmRed ? capturedByRed : capturedByIvory);
     fill('oppCapturedTray', iAmRed ? capturedByIvory : capturedByRed);
 
-    const showEval = profile.evalBarOn && mode !== 'puzzle' && mode !== 'lesson';
+    const showEval = profile.evalBarOn && !isDrill;
     $('evalWrap').hidden = !showEval;
-    if (showEval) { const raw = E.quickEval(board, turn); $('evalRedFill').style.width = Math.max(5, Math.min(95, 50 + Math.tanh(raw / 320) * 45)).toFixed(1) + '%'; $('evalLabel').textContent = Math.abs(raw) < 12 ? 'Even' : ((raw > 0 ? 'C +' : 'I +') + (Math.abs(raw) / 100).toFixed(1)); }
+    if (showEval) { const raw = E.quickEval(board, turn, ruleset); $('evalRedFill').style.width = Math.max(5, Math.min(95, 50 + Math.tanh(raw / 320) * 45)).toFixed(1) + '%'; $('evalLabel').textContent = Math.abs(raw) < 12 ? 'Even' : ((raw > 0 ? 'C +' : 'I +') + (Math.abs(raw) / 100).toFixed(1)); }
 
-    const showBlood = ruleset === 'bloodmoon' && mode !== 'puzzle' && mode !== 'lesson';
+    const showBlood = ruleset === 'bloodmoon' && !isDrill;
     $('bloodBar').hidden = !showBlood;
     if (showBlood) {
       const ch = blood[bloodKey(mode === 'online' ? mySide : (mode === 'local' ? turn : RED))];
@@ -843,12 +986,35 @@
       $('bloodStatusText').textContent = activeAbility ? ('Tap piece (' + activeAbility + ')') : (ch + '/3');
     }
 
-    $('puzzleStrip').hidden = !(mode === 'puzzle' || mode === 'lesson');
+    $('puzzleStrip').hidden = !isDrill;
     if (mode === 'lesson') { const l = F.getLessons()[lessonIdx]; $('puzzleTitle').textContent = l.title; $('puzzleGoal').textContent = puzzleSolvedNow ? ('✓ ' + l.summary) : l.goal; $('puzzleNextBtn').hidden = !puzzleSolvedNow; }
+    if (mode === 'vlesson') { const l = F.getVariantLessons()[lessonIdx]; $('puzzleTitle').textContent = l.title + ' (' + l.ruleset.toUpperCase() + ')'; $('puzzleGoal').textContent = puzzleSolvedNow ? ('✓ ' + l.summary) : l.goal; $('puzzleNextBtn').hidden = !puzzleSolvedNow; }
+    if (mode === 'opening') { const op = F.getOpenings()[lessonIdx]; $('puzzleTitle').textContent = op.name + ' (' + op.moves + ')'; $('puzzleGoal').textContent = puzzleSolvedNow ? ('✓ ' + op.replyNote) : op.idea; $('puzzleNextBtn').hidden = !puzzleSolvedNow; }
     if (mode === 'puzzle') { const p = F.getPuzzles()[puzzleIdx]; $('puzzleTitle').textContent = p.title + ' (' + p.tier.toUpperCase() + ')'; $('puzzleGoal').textContent = puzzleSolvedNow ? ('✓ Solved! ' + p.solutionLabel) : p.goal; $('puzzleNextBtn').hidden = !puzzleSolvedNow; }
 
-    $('undoBtn').disabled = mode === 'online' || mode === 'puzzle' || mode === 'lesson' || busy || !undoStack.length || winner !== 0;
-    $('hintBtn').disabled = mode === 'online' || busy || winner !== 0 || ((mode === 'puzzle' || mode === 'lesson') && puzzleSolvedNow);
+    // Grounded Offline Coach Bar (never shown in live Online matches!)
+    const cBar = $('coachBar');
+    if (cBar && Coach) {
+      const showCoach = profile.coachOn !== false && !isDrill && mode !== 'online' && !winner;
+      cBar.hidden = !showCoach;
+      if (showCoach) {
+        if (lastCoachFeedback && lastCoachFeedback.text) {
+          cBar.className = 'coach-bar tone-' + (lastCoachFeedback.tone || 'info');
+          $('coachTag').textContent = lastCoachFeedback.label || 'Coach';
+          $('coachText').textContent = lastCoachFeedback.text;
+        } else {
+          const tip = Coach.explainPosition(board, turn, ruleset, { coachLevel: profile.coachLevel || 'beginner', shielded: activeShieldedFor(turn) });
+          if (tip) {
+            cBar.className = 'coach-bar tone-' + (tip.tone || 'info');
+            $('coachTag').textContent = tip.tag;
+            $('coachText').textContent = tip.text;
+          }
+        }
+      }
+    }
+
+    $('undoBtn').disabled = mode === 'online' || isDrill || busy || !undoStack.length || winner !== 0;
+    $('hintBtn').disabled = mode === 'online' || busy || winner !== 0 || (isDrill && puzzleSolvedNow);
     $('chatToggleBtn').hidden = mode !== 'online' || !netState.connected;
     const drawBtn = $('drawOfferBtn');
     if (drawBtn) {
@@ -857,8 +1023,8 @@
     }
     const drawBan = $('drawOfferBanner');
     if (drawBan) drawBan.hidden = !(mode === 'online' && drawOfferByOpp && !winner);
-    $('resignBtn').disabled = mode === 'puzzle' || mode === 'lesson' || winner !== 0 || busy || (mode === 'online' && !netState.connected);
-    $('newBtnLbl').textContent = mode === 'puzzle' || mode === 'lesson' ? 'Retry' : (winner ? 'Again' : 'New');
+    $('resignBtn').disabled = isDrill || winner !== 0 || busy || (mode === 'online' && !netState.connected);
+    $('newBtnLbl').textContent = isDrill ? 'Retry' : (winner ? 'Again' : 'New');
     applyBadges(); syncScene3D(); renderWinnerUI(false);
   }
 
@@ -923,24 +1089,29 @@
     if (playAudio) {
       const iWon = w !== DRAW && (mode === 'local' ? true : w === (mode === 'online' ? mySide : RED));
       if (w === DRAW) snd.draw(); else if (iWon) snd.win(); else snd.lose();
-      if (mode !== 'local' && mode !== 'puzzle' && mode !== 'lesson') {
+      if (mode !== 'local' && mode !== 'puzzle' && mode !== 'lesson' && mode !== 'vlesson' && mode !== 'opening') {
         const c = E.countPieces(board);
-        lastMatchRewards = F.recordMatchResult(profile, { outcome: w === DRAW ? 'draw' : (iWon ? 'win' : 'loss'), mode, level, playClass, remainingPieces: (mode === 'online' && mySide === IVORY) ? c.ivory : c.red, plies: history.length, campaignLevelId });
+        lastMatchRewards = F.recordMatchResult(profile, { outcome: w === DRAW ? 'draw' : (iWon ? 'win' : 'loss'), mode, level, playClass, ruleset, remainingPieces: (mode === 'online' && mySide === IVORY) ? c.ivory : c.red, plies: history.length, campaignLevelId, oppName: mode === 'online' ? oppName : undefined });
         showAchievements(lastMatchRewards.unlocked);
+        if (localCupActive && mode === 'ai' && F.advanceLocalTournament) {
+          F.advanceLocalTournament(iWon);
+          localCupActive = false;
+        }
         if (SB && currentUser) {
           SB.syncProfile(profile).catch(() => {});
           SB.recordMatch({
             mode, ruleset, outcome: w === DRAW ? 'draw' : (iWon ? 'win' : 'loss'),
             reason, opponent: mode === 'online' ? oppName : (mode === 'campaign' ? ('Level ' + campaignLevelId) : level),
-            plies: history.length, eloAfter: profile.elo,
+            plies: history.length, eloAfter: (profile.ratingsByVariant && profile.ratingsByVariant[ruleset]) || profile.elo,
           }).catch(() => {});
         }
       }
-      // Save replay archive!
-      if (history.length >= 2 && mode !== 'puzzle' && mode !== 'lesson') {
+      // Save replay archive with exact ruleset & board size!
+      if (history.length >= 2 && mode !== 'puzzle' && mode !== 'lesson' && mode !== 'vlesson' && mode !== 'opening') {
         F.saveReplay({
           title: mode === 'campaign' ? ('Level ' + campaignLevelId) : (mode === 'online' ? ('vs ' + oppName) : (mode === 'local' ? '2-Player Match' : 'vs ' + level.toUpperCase() + ' AI')),
           result: w === DRAW ? 'Draw' : (iWon ? 'Victory' : 'Defeat'),
+          ruleset, size: bSz(),
           moves: history.slice(),
         });
       }
@@ -950,12 +1121,12 @@
   }
 
   function checkWinner(rep) {
-    const c = E.countPieces(board), ns = E.opponent(turn);
+    const c = E.countPieces(board), ns = E.opponent(turn), rs = E.getRuleset(ruleset);
     if (c.ivory === 0) { declareWinner(RED, 'captured', true); return true; }
     if (c.red === 0) { declareWinner(IVORY, 'captured', true); return true; }
-    if (!E.legalMoves(board, ns, undefined, activeShieldedFor(ns)).length) { declareWinner(E.opponent(ns), 'no-moves', true); return true; }
-    if (mode !== 'puzzle' && mode !== 'lesson') {
-      if (quietHalfMoves >= 80) { declareWinner(DRAW, 'forty-move', true); return true; }
+    if (!E.legalMoves(board, ns, undefined, activeShieldedFor(ns), ruleset).length) { declareWinner(E.opponent(ns), 'no-moves', true); return true; }
+    if (mode !== 'puzzle' && mode !== 'lesson' && mode !== 'vlesson' && mode !== 'opening') {
+      if (quietHalfMoves >= (rs.drawQuietPlies || 80)) { declareWinner(DRAW, 'forty-move', true); return true; }
       if (rep >= 3) { declareWinner(DRAW, 'repetition', true); return true; }
     }
     return false;
@@ -985,7 +1156,16 @@
         const cap = i < move.captures.length ? move.captures[i] : null;
         if (!(await animateHop(piece, move.path[i], move.path[i + 1], cap, i === move.path.length - 2 && move.promote)) || tok !== animToken) return;
       }
-      const mover = E.sideOf(board[move.from]), rep = finishMove(move, isRemote);
+      const isDrill = mode === 'puzzle' || mode === 'lesson' || mode === 'vlesson' || mode === 'opening';
+      const mover = E.sideOf(board[move.from]);
+      // Grounded Coach evaluation before applying the player's move (fast depth-2 local check)
+      if (!isRemote && !isDrill && mode !== 'online' && profile.coachOn !== false && Coach) {
+        try {
+          const ref = E.bestMove(new Int8Array(board), mover, 'easy', { ruleset, shielded: activeShieldedFor(mover), budgetMs: 65 });
+          lastCoachFeedback = Coach.explainMoveChoice(board, mover, move, ref, ruleset, { coachLevel: profile.coachLevel || 'beginner', shielded: activeShieldedFor(mover) });
+        } catch (_) { lastCoachFeedback = null; }
+      }
+      const rep = finishMove(move, isRemote);
       syncPieces(); busy = false;
 
       if (mode === 'lesson') {
@@ -993,6 +1173,20 @@
         const ok = l.acceptAnyLegal || move.path.join(',') === (l.solutionPath || []).join(',');
         if (ok) { puzzleSolvedNow = true; snd.win(); spawnFloat(move.to, 'LESSON CLEAR!', '#38D399'); const c = F.recordLessonDone(profile, l.id); if (c) showToast('Lesson complete! +' + c + ' 🪙'); syncCurrency(); renderGame(); }
         else { snd.error(); showToast('Hint: ' + l.hint); setTimeout(() => startLesson(lessonIdx), 700); }
+        return;
+      }
+      if (mode === 'vlesson') {
+        const l = F.getVariantLessons()[lessonIdx];
+        const ok = l.acceptAnyLegal || (l.acceptAnyCapture && move.captures.length > 0) || move.path.join(',') === (l.solutionPath || []).join(',');
+        if (ok) { puzzleSolvedNow = true; snd.win(); spawnFloat(move.to, 'CLEAR! ★', '#38D399'); const c = F.recordLessonDone(profile, l.id); if (c) showToast('Variant lesson complete! +' + c + ' 🪙'); syncCurrency(); renderGame(); }
+        else { snd.error(); showToast('Hint: ' + l.hint); setTimeout(() => startVariantLesson(lessonIdx), 700); }
+        return;
+      }
+      if (mode === 'opening') {
+        const op = F.getOpenings()[lessonIdx];
+        const ok = move.from === op.from && move.to === op.to;
+        if (ok) { puzzleSolvedNow = true; snd.win(); spawnFloat(move.to, op.name.toUpperCase() + '!', '#38D399'); const c = F.recordOpeningDone(profile, op.id); if (c) showToast('Opening mastered! +' + c + ' 🪙'); syncCurrency(); renderGame(); }
+        else { snd.error(); showToast('Try ' + op.moves + ' (' + op.name + ')'); setTimeout(() => startOpening(lessonIdx), 700); }
         return;
       }
       if (mode === 'puzzle') {
@@ -1036,33 +1230,54 @@
       return;
     }
     const side = turn, shielded = activeShieldedFor(side), v = board[idx];
-    const isProm = (val, d) => !E.isKing(val) && ((E.sideOf(val) === RED && (d >> 3) === 0) || (E.sideOf(val) === IVORY && (d >> 3) === 7));
+
+    // Step-by-step interactive multi-jump using EXACT engine move objects (supports Flying Kings, Russian mid-chain crowns & 10x10!)
     if (chain) {
-      if (!legalCache.some((m) => m.path[1] === idx)) return;
-      const from = chain.at, cap = (from + idx) / 2, mv = chain.board[from], prom = isProm(mv, idx);
-      chain.captured.push(cap); chain.path.push(idx); chain.board[idx] = prom ? side * 2 : mv; chain.board[from] = 0; chain.board[cap] = 0; chain.at = idx;
+      const nextStep = chain.step + 1;
+      const matching = legalCache.filter((m) => m.path[nextStep] === idx);
+      if (!matching.length) return;
+      const sample = matching[0];
+      const cap = sample.captures[chain.step];
+      const isFinalStep = matching.every((m) => m.path.length - 1 === nextStep);
+      const from = chain.at;
+      const chosenFinal = isFinalStep ? sample : null;
+      const promNow = isFinalStep && sample.promote;
+
+      chain.at = idx;
+      chain.step = nextStep;
       busy = true; const tok = ++animToken;
-      animateHop(findPieceAt(from), from, idx, cap, prom).then((ok) => {
+      animateHop(findPieceAt(from), from, idx, cap !== undefined ? cap : null, promNow).then((ok) => {
         if (!ok || tok !== animToken) return; busy = false;
-        const more = prom ? [] : E.legalMoves(chain.board, side, idx, shielded).filter((m) => m.captures.length > 0);
-        if (more.length) { selected = idx; legalCache = more; renderGame(); }
-        else doLocalMove({ from: chain.from, to: idx, path: chain.path.slice(), captures: chain.captured.slice(), promote: prom || (E.isKing(chain.board[idx]) && !E.isKing(board[chain.from])) }, chain.path.length - 1, findPieceAt(chain.at), false);
+        if (chosenFinal) {
+          doLocalMove(chosenFinal, chosenFinal.path.length - 1, findPieceAt(chain.at), false);
+        } else {
+          selected = idx;
+          legalCache = matching;
+          renderGame();
+        }
       });
       return;
     }
-    const fromHere = E.legalMoves(board, side, undefined, shielded).filter((m) => m.from === idx);
+
+    const fromHere = E.legalMoves(board, side, undefined, shielded, ruleset).filter((m) => m.from === idx);
     if (selected !== null) {
-      const m = legalCache.find((x) => x.path[1] === idx);
-      if (m) {
-        if (m.captures.length) {
-          const cap = (selected + idx) / 2, mv = board[selected], prom = isProm(mv, idx);
-          const vb = board.slice(); vb[selected] = 0; vb[cap] = 0; vb[idx] = prom ? side * 2 : mv;
-          const more = prom ? [] : E.legalMoves(vb, side, idx, shielded).filter((x) => x.captures.length > 0);
-          if (more.length) { chain = { board: vb, from: selected, at: idx, path: [selected, idx], captured: [cap] }; selected = idx; legalCache = more; busy = true; const tok = ++animToken; animateHop(findPieceAt(chain.path[0]), chain.path[0], idx, cap, false).then((ok) => { if (ok && tok === animToken) { busy = false; renderGame(); } }); }
-          else doLocalMove({ from: selected, to: idx, path: [selected, idx], captures: [cap], promote: prom }, 0, null, false);
+      const matching = legalCache.filter((x) => x.path[1] === idx);
+      if (matching.length) {
+        const sample = matching[0];
+        if (sample.captures.length > 0 && matching.some((x) => x.path.length > 2)) {
+          // Multi-jump sequence: animate hop 1 and filter remaining exact engine paths
+          const cap = sample.captures[0];
+          chain = { from: selected, at: idx, step: 1 };
+          selected = idx;
+          legalCache = matching;
+          busy = true; const tok = ++animToken;
+          animateHop(findPieceAt(chain.from), chain.from, idx, cap !== undefined ? cap : null, false).then((ok) => {
+            if (ok && tok === animToken) { busy = false; renderGame(); }
+          });
           return;
         }
-        doLocalMove(m, 0, null, false); return;
+        doLocalMove(sample, 0, null, false);
+        return;
       }
     }
     if (v && E.sideOf(v) === side && fromHere.length) { selected = idx; legalCache = fromHere; hintMove = null; snd.select(); renderGame(); }
@@ -1071,7 +1286,11 @@
 
   let worker = null, workerBroken = false;
   function requestWorker(action, side, lv) {
-    const id = ++requestId, opts = {
+    const id = ++requestId;
+    const effectiveLv = (action === 'move' && profile.adaptiveAI && F.AI_TIERS && F.AI_TIERS[profile.adaptiveTierIdx || 1])
+      ? F.AI_TIERS[profile.adaptiveTierIdx || 1].id : lv;
+    const opts = {
+      ruleset,
       shielded: activeShieldedFor(side),
       ownShielded: ruleset === 'bloodmoon' ? shields[bloodKey(side)] : -1,
       altarsBonus: ruleset === 'bloodmoon',
@@ -1083,14 +1302,14 @@
           const msg = e.data; if (msg.id !== requestId || !pendingRequest) return;
           const act = pendingRequest.action; pendingRequest = null;
           if (!msg.ok || !msg.result?.move) return;
-          if (act === 'hint') { hintMove = msg.result.move; selected = hintMove.from; legalCache = E.legalMoves(board, turn, hintMove.from, activeShieldedFor(turn)); snd.select(); renderGame(); }
+          if (act === 'hint') { hintMove = msg.result.move; selected = hintMove.from; legalCache = E.legalMoves(board, turn, undefined, activeShieldedFor(turn), ruleset).filter((m) => m.from === hintMove.from); snd.select(); renderGame(); }
           else playAI(msg.result.move);
         };
         worker.onerror = () => { workerBroken = true; worker = null; };
       } catch (_) { workerBroken = true; }
     }
-    if (worker) { pendingRequest = { id, action }; worker.postMessage({ id, action, board: Array.from(board), side, level: lv, opts }); }
-    else setTimeout(() => { if (id !== requestId || winner) return; const r = E.bestMove(new Int8Array(board), side, lv, opts); if (r?.move) { if (action === 'hint') { hintMove = r.move; selected = hintMove.from; legalCache = E.legalMoves(board, turn, hintMove.from, opts.shielded); renderGame(); } else playAI(r.move); } }, 40);
+    if (worker) { pendingRequest = { id, action }; worker.postMessage({ id, action, board: Array.from(board), side, level: effectiveLv, opts }); }
+    else setTimeout(() => { if (id !== requestId || winner) return; const r = E.bestMove(new Int8Array(board), side, effectiveLv, opts); if (r?.move) { if (action === 'hint') { hintMove = r.move; selected = hintMove.from; legalCache = E.legalMoves(board, turn, undefined, opts.shielded, ruleset).filter((m) => m.from === hintMove.from); renderGame(); } else playAI(r.move); } }, 40);
   }
   function playAI(move) {
     if (!move || winner || turn !== IVORY) return;
@@ -1121,7 +1340,7 @@
     const sw = $('onlineClassSwitch'); sw.innerHTML = '';
     F.PLAY_CLASSES.forEach((c) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = playClass === c.id ? 'active' : ''; b.textContent = c.name;
-      b.addEventListener('click', () => { playClass = c.id; ruleset = c.id === 'bloodmoon' ? 'bloodmoon' : 'classic'; timerSec = c.timer || 0; renderOnlineUI(); });
+      b.addEventListener('click', () => { playClass = c.id; ruleset = rulesetForClass(c.id); timerSec = c.timer || 0; renderOnlineUI(); });
       sw.appendChild(b);
     });
     const s = netState.state;
@@ -1191,18 +1410,21 @@
     net.send(netState.role === 'guest' ? { type: 'sync_request', seq: history.length } : { type: 'state_sync', state: serializeState() });
   }
   function applyState(s) {
-    if (!s || !Array.isArray(s.board) || s.board.length !== 64) return false;
+    if (!s || !Array.isArray(s.board) || (s.board.length !== 64 && s.board.length !== 100)) return false;
     const nextBoard = new Int8Array(s.board);
     const nextTurn = s.turn === IVORY ? IVORY : RED;
     if (typeof s.hash === 'string' && s.hash && E.positionKey(nextBoard, nextTurn) !== s.hash) {
       console.warn('Rejected state_sync with mismatched board hash');
       return false;
     }
-    animToken++; requestId++; pendingRequest = null; busy = false;
+    animToken++; requestId++; pendingRequest = null; busy = false; lastCoachFeedback = null;
     board = nextBoard; turn = nextTurn; winner = s.winner || 0; winReason = s.winReason || ''; winnerDismissed = false;
     lastMove = s.lastMove || null; history = Array.isArray(s.history) ? s.history : []; capturedByRed = Array.isArray(s.capturedByRed) ? s.capturedByRed : []; capturedByIvory = Array.isArray(s.capturedByIvory) ? s.capturedByIvory : [];
     blood = s.blood || { red: 0, ivory: 0 }; shields = s.shields || { red: -1, ivory: -1 };
-    if (s.ruleset) { ruleset = s.ruleset; playClass = s.ruleset === 'bloodmoon' ? 'bloodmoon' : (s.timerSec > 0 ? 'blitz' : 'classic'); }
+    if (s.ruleset) {
+      ruleset = E.getRuleset(s.ruleset).id;
+      playClass = ruleset === 'bloodmoon' ? 'bloodmoon' : (s.timerSec > 0 ? 'blitz' : (ruleset === 'english' ? 'classic' : ruleset));
+    }
     if (typeof s.timerSec === 'number') timerSec = s.timerSec;
     if (typeof s.hostSide === 'number' && netState.role === 'guest') { mySide = E.opponent(s.hostSide); flipped = mySide === IVORY; }
     quietHalfMoves = s.quietHalfMoves || 0; resetRepetition(); buildBoardDOM(); rebuildPieces();
@@ -1300,7 +1522,7 @@
         }
         if (turn === mySide) { requestOrSendSync(); return; }
         const key = msg.move.path.join(',');
-        const m = E.legalMoves(board, turn, undefined, activeShieldedFor(turn)).find((x) => x.path.join(',') === key);
+        const m = E.legalMoves(board, turn, undefined, activeShieldedFor(turn), ruleset).find((x) => x.path.join(',') === key);
         if (!m) { requestOrSendSync(); return; }
         if (typeof msg.hash === 'string' && msg.hash) {
           const expectedHash = E.positionKey(E.applyMove(board, m), E.opponent(turn));
@@ -1370,8 +1592,8 @@
     clearDisconnectGrace(false);
     drawOfferByMe = false; drawOfferByOpp = false;
     animToken++; requestId++; pendingRequest = null; busy = false; stopTimer();
-    board = E.initialBoard(); turn = RED; winner = 0; winReason = ''; winnerDismissed = false;
-    selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null; activeAbility = null;
+    board = E.initialBoard(ruleset); turn = RED; winner = 0; winReason = ''; winnerDismissed = false;
+    selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null; activeAbility = null; lastCoachFeedback = null; kbIdx = -1;
     history = []; capturedByRed = []; capturedByIvory = []; undoStack = [];
     blood = { red: 0, ivory: 0 }; shields = { red: -1, ivory: -1 };
     rematchRequestedByMe = false; rematchRequestedByOpp = false; lastMatchRewards = null;
@@ -1409,7 +1631,9 @@
   $('openAuthBtn').addEventListener('click', openAuthModal);
   $('closeAuthBtn').addEventListener('click', () => { $('authModal').hidden = true; });
   $('continueGuestBtn').addEventListener('click', () => { $('authModal').hidden = true; });
-  $('quickLocalBtn').addEventListener('click', () => { mode = 'local'; campaignLevelId = null; ruleset = playClass === 'bloodmoon' ? 'bloodmoon' : 'classic'; timerSec = playClass === 'blitz' ? 45 : 0; flipped = false; resetBoardState(); showView('game'); });
+  $('quickLocalBtn').addEventListener('click', () => { mode = 'local'; localCupActive = false; campaignLevelId = null; ruleset = rulesetForClass(playClass); timerSec = playClass === 'blitz' ? 45 : 0; flipped = false; resetBoardState(); showView('game'); });
+  if ($('startQuickAIBtn')) $('startQuickAIBtn').addEventListener('click', () => { mode = 'ai'; localCupActive = false; campaignLevelId = null; ruleset = rulesetForClass(playClass); timerSec = playClass === 'blitz' ? 45 : 0; flipped = false; resetBoardState(); showView('game'); });
+  if ($('toggleAdaptiveAI')) $('toggleAdaptiveAI').addEventListener('change', (e) => { profile.adaptiveAI = e.target.checked; F.saveProfile(profile); renderLevels(); });
 
   document.querySelectorAll('#levelTierTabs button').forEach((b) => b.addEventListener('click', () => { levelTier = b.dataset.tier; renderLevels(); snd.select(); }));
   document.querySelectorAll('#trainingTabs button').forEach((b) => b.addEventListener('click', () => { trainingTab = b.dataset.tab; renderTraining(); snd.select(); }));
@@ -1426,7 +1650,13 @@
     replayTimer = setInterval(() => {
       if (replayStep < replayData.moves.length) { replayStep++; renderReplayFrame(); }
       else { clearInterval(replayTimer); replayTimer = null; $('repPlay').textContent = '▶ Play'; }
-    }, 650);
+    }, replaySpeedMs);
+  });
+  if ($('repFlip')) $('repFlip').addEventListener('click', () => { replayFlip = !replayFlip; renderReplayFrame(); });
+  if ($('repSpeed')) $('repSpeed').addEventListener('click', () => {
+    replaySpeedMs = replaySpeedMs === 650 ? 320 : (replaySpeedMs === 320 ? 1200 : 650);
+    $('repSpeed').textContent = replaySpeedMs === 320 ? '2×' : (replaySpeedMs === 1200 ? '0.5×' : '1×');
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; $('repPlay').click(); }
   });
 
   // Supabase Auth & Updates wiring
@@ -1495,7 +1725,7 @@
       net.leave();
     }
     stopTimer();
-    showView(mode === 'campaign' ? 'levels' : (mode === 'puzzle' || mode === 'lesson' ? 'training' : (mode === 'online' ? 'online' : 'home')));
+    showView(mode === 'campaign' ? 'levels' : (mode === 'puzzle' || mode === 'lesson' || mode === 'vlesson' || mode === 'opening' ? 'training' : (mode === 'online' ? 'online' : 'home')));
   }
   $('gameBackBtn').addEventListener('click', () => {
     if (mode === 'online' && netState.connected && !winner) {
@@ -1521,6 +1751,8 @@
     if (!F.consumeHint(profile)) { snd.error(); showToast('No Hint Tokens left — claim Daily Reward or buy for 50 🪙!'); openRewards(); return; }
     syncCurrency();
     if (mode === 'lesson') { const l = F.getLessons()[lessonIdx]; if (l.solutionPath) hintMove = { from: l.solutionPath[0], to: l.solutionPath[1] }; showToast('Hint (-1 💡): ' + l.hint, 3000); renderGame(); }
+    else if (mode === 'vlesson') { const l = F.getVariantLessons()[lessonIdx]; if (l.solutionPath) hintMove = { from: l.solutionPath[0], to: l.solutionPath[1] }; showToast('Hint (-1 💡): ' + l.hint, 3000); renderGame(); }
+    else if (mode === 'opening') { const op = F.getOpenings()[lessonIdx]; hintMove = { from: op.from, to: op.to }; showToast('Hint (-1 💡): Play ' + op.moves + ' (' + op.name + ')', 3000); renderGame(); }
     else if (mode === 'puzzle') { const p = F.getPuzzles()[puzzleIdx]; hintMove = { from: p.solutionPath[0], to: p.solutionPath[1] }; showToast('Hint (-1 💡): ' + p.hint, 3000); renderGame(); }
     else { showToast('Using 1 Hint Token…', 1300); requestWorker('hint', turn, 'hint'); }
   });
@@ -1541,10 +1773,10 @@
       },
     });
   });
-  $('newBtn').addEventListener('click', () => { if (mode === 'lesson') startLesson(lessonIdx); else if (mode === 'puzzle') startPuzzle(puzzleIdx); else if (mode === 'online') handleRematch(); else resetBoardState(); });
+  $('newBtn').addEventListener('click', () => { if (mode === 'lesson') startLesson(lessonIdx); else if (mode === 'vlesson') startVariantLesson(lessonIdx); else if (mode === 'opening') startOpening(lessonIdx); else if (mode === 'puzzle') startPuzzle(puzzleIdx); else if (mode === 'online') handleRematch(); else resetBoardState(); });
   $('abilityShieldBtn').addEventListener('click', () => { activeAbility = activeAbility === 'shield' ? null : 'shield'; renderGame(); });
   $('abilityEclipseBtn').addEventListener('click', () => { activeAbility = activeAbility === 'eclipse' ? null : 'eclipse'; renderGame(); });
-  $('puzzleNextBtn').addEventListener('click', () => { if (mode === 'lesson') startLesson((lessonIdx + 1) % F.getLessons().length); else startPuzzle(puzzleIdx + 1); });
+  $('puzzleNextBtn').addEventListener('click', () => { if (mode === 'lesson') startLesson((lessonIdx + 1) % F.getLessons().length); else if (mode === 'vlesson') startVariantLesson((lessonIdx + 1) % F.getVariantLessons().length); else if (mode === 'opening') startOpening((lessonIdx + 1) % F.getOpenings().length); else startPuzzle(puzzleIdx + 1); });
 
   function handleRematch() {
     if (mode === 'campaign' && winner === RED && campaignLevelId < 15) { startCampaignLevel(campaignLevelId + 1); return; }
@@ -1559,7 +1791,7 @@
   // Online buttons (reset ready state on new room / join)
   $('playerNameInput').value = profile.name || 'Player';
   $('playerNameInput').addEventListener('change', () => { profile.name = $('playerNameInput').value.trim().slice(0, 18) || 'Player'; F.saveProfile(profile); });
-  $('createRoomBtn').addEventListener('click', () => { if (!net) return; ruleset = playClass === 'bloodmoon' ? 'bloodmoon' : 'classic'; timerSec = playClass === 'blitz' ? 45 : 0; mode = 'online'; resetBoardState(); net.createRoom(); });
+  $('createRoomBtn').addEventListener('click', () => { if (!net) return; ruleset = rulesetForClass(playClass); timerSec = playClass === 'blitz' ? 45 : 0; mode = 'online'; resetBoardState(); net.createRoom(); });
   $('joinRoomBtn').addEventListener('click', () => { if (net) { mode = 'online'; net.joinRoom($('roomCodeInput').value); } });
   $('roomCodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinRoomBtn').click(); });
   $('copyCodeBtn').addEventListener('click', () => navigator.clipboard?.writeText(netState.code).then(() => showToast('Code copied!')));
@@ -1647,6 +1879,35 @@
 
   // Settings & Graphics Quality
   document.querySelectorAll('#uiModeSwitch button').forEach((b) => b.addEventListener('click', () => { profile.uiMode = b.dataset.uimode; F.saveProfile(profile); applyAppearance(); snd.select(); }));
+  document.querySelectorAll('#accentSwitch button').forEach((b) => b.addEventListener('click', () => { profile.themeAccent = b.dataset.accent; F.saveProfile(profile); applyAppearance(); snd.select(); }));
+  if ($('volumeSlider')) $('volumeSlider').addEventListener('input', (e) => {
+    profile.masterVolume = Number(e.target.value) / 100;
+    if ($('volumePctLbl')) $('volumePctLbl').textContent = e.target.value + '%';
+    if (snd && snd.setVolume) snd.setVolume(profile.masterVolume);
+    F.saveProfile(profile);
+  });
+  if ($('toggleCoach')) $('toggleCoach').addEventListener('change', (e) => { profile.coachOn = e.target.checked; F.saveProfile(profile); });
+  if ($('coachLevelSelect')) $('coachLevelSelect').addEventListener('change', (e) => { profile.coachLevel = e.target.value; F.saveProfile(profile); });
+  if ($('toggleReducedMotion')) $('toggleReducedMotion').addEventListener('change', (e) => { profile.reducedMotion = e.target.checked; F.saveProfile(profile); applyAppearance(); });
+  if ($('toggleHighContrast')) $('toggleHighContrast').addEventListener('change', (e) => { profile.highContrast = e.target.checked; F.saveProfile(profile); applyAppearance(); });
+  // Keyboard navigation during active gameplay (Arrows + Enter/Space + Escape)
+  window.addEventListener('keydown', (e) => {
+    if (activeView !== 'game' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ', 'Escape'].includes(e.key)) return;
+    const sz = bSz();
+    if (kbIdx < 0 || kbIdx >= sz * sz) kbIdx = Math.floor(sz * sz / 2) + 1;
+    if (e.key === 'Escape') { kbIdx = -1; selected = null; legalCache = []; renderGame(); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSquareAction(kbIdx); return; }
+    e.preventDefault();
+    let r = E.rowOf(kbIdx, sz), c = E.colOf(kbIdx, sz);
+    const d = flipped ? -1 : 1;
+    if (e.key === 'ArrowUp') r = (r - d + sz) % sz;
+    else if (e.key === 'ArrowDown') r = (r + d + sz) % sz;
+    else if (e.key === 'ArrowLeft') c = (c - d + sz) % sz;
+    else if (e.key === 'ArrowRight') c = (c + d + sz) % sz;
+    kbIdx = r * sz + c;
+    renderGame();
+  });
   document.querySelectorAll('#qualitySwitch button').forEach((b) => b.addEventListener('click', () => {
     profile.graphicsQuality = b.dataset.quality;
     if (profile.graphicsQuality === 'lite') profile.board3D = false;

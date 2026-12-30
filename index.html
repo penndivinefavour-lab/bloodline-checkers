@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-mode="dark" data-skin="walnut-maple" data-pieces="resin">
+<html lang="en" data-mode="dark" data-accent="crimson" data-skin="walnut-maple" data-pieces="resin">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -95,6 +95,8 @@
         <div class="hero-caption">
           <span class="hero-elo-chip">ELO <strong id="homeElo">1000</strong></span>
           <span class="hero-sep">·</span>
+          <span class="hero-elo-chip" id="homeLeagueChip">Bronze · Lv.1</span>
+          <span class="hero-sep">·</span>
           <span class="hero-elo-chip">★ <strong id="homeStars">0/45</strong></span>
           <button id="homeAuthBtn" class="hero-auth-chip" type="button">Sign in</button>
         </div>
@@ -151,8 +153,8 @@
         </button>
       </div>
 
-      <!-- Horizontal Play Class Dock -->
-      <div class="loadout-label">PLAY CLASS</div>
+      <!-- Horizontal Play Class & Variant Dock -->
+      <div class="loadout-label">RULESET &amp; PLAY CLASS</div>
       <div id="classStrip" class="loadout-strip" role="group" aria-label="Play Class"></div>
 
       <!-- Bottom Quick Row: Daily Reward + Direct APK Link -->
@@ -174,6 +176,15 @@
           <p class="view-sub">Pick Easy, Medium, or Hard — earn stars, coins &amp; hint tokens.</p>
         </div>
         <span class="star-pill">★ <strong id="levelsStarCount">0</strong>/45</span>
+      </div>
+
+      <div class="card compact-card quick-ai-card">
+        <div class="card-label">Quick Match vs AI <small id="quickVariantBadge" class="muted">English 8×8</small></div>
+        <div id="aiTierStrip" class="ai-tier-strip" role="group" aria-label="AI Difficulty"></div>
+        <div class="quick-ai-actions">
+          <label class="toggle-inline"><input type="checkbox" id="toggleAdaptiveAI"> <span>Adaptive AI</span></label>
+          <button id="startQuickAIBtn" class="btn-primary sm" type="button">Play vs AI</button>
+        </div>
       </div>
 
       <div id="levelTierTabs" class="big-tabs" role="tablist">
@@ -199,8 +210,10 @@
         <span class="star-pill"><svg class="ui-ico sm blood"><use href="#ico-puzzle"/></svg> <strong id="puzzleSolvedCount">0</strong>/120</span>
       </div>
 
-      <div id="trainingTabs" class="big-tabs" role="tablist">
+      <div id="trainingTabs" class="big-tabs training-tabs-wrap" role="tablist">
         <button type="button" data-tab="lessons" class="active">Lessons (6)</button>
+        <button type="button" data-tab="vlessons">Flying King (6)</button>
+        <button type="button" data-tab="openings">Openings (8)</button>
         <button type="button" data-tab="easy">Easy (40)</button>
         <button type="button" data-tab="medium">Medium (40)</button>
         <button type="button" data-tab="hard">Hard (40)</button>
@@ -327,11 +340,18 @@
 
       <div id="replayPlayerCard" class="card" hidden>
         <div class="replay-head">
-          <strong id="replayTitle">Replay</strong>
+          <div>
+            <strong id="replayTitle">Replay</strong>
+            <small id="replayRulesetBadge" class="ruleset-pill">English 8×8</small>
+          </div>
           <span id="replayCounter">0 / 0</span>
         </div>
         <div class="replay-board-wrap">
           <div id="replayBoard" class="mini-board" aria-label="Replay board"></div>
+        </div>
+        <div class="replay-eval-row">
+          <div class="eval-bar"><div id="replayEvalFill" class="eval-fill" style="width:50%"></div></div>
+          <span id="replayEvalLbl" class="eval-label">Even</span>
         </div>
         <div class="replay-controls">
           <button id="repStart" class="btn-outline sm" type="button">|◄</button>
@@ -339,8 +359,11 @@
           <button id="repPlay" class="btn-primary sm" type="button">▶ Play</button>
           <button id="repNext" class="btn-outline sm" type="button">►</button>
           <button id="repEnd" class="btn-outline sm" type="button">►|</button>
+          <button id="repFlip" class="btn-outline sm" type="button" title="Flip Board">⇅</button>
+          <button id="repSpeed" class="btn-outline sm" type="button" title="Playback Speed">1×</button>
         </div>
         <p id="replayMoveLabel" class="replay-move-lbl">Start position</p>
+        <p id="replayCoachNote" class="replay-coach-note"></p>
       </div>
 
       <div id="replayList" class="replay-list"></div>
@@ -358,14 +381,29 @@
 
       <div class="card my-rank-card">
         <div>
-          <small>YOUR RATING</small>
+          <small>YOUR LEAGUE &amp; RATING</small>
           <strong id="rankMyElo">1000 ELO</strong>
+          <small id="rankLeagueText" class="muted">Bronze · Level 1 · 0 XP</small>
         </div>
         <div class="rank-mini-stats">
           <span><strong id="rankMyW">0</strong> W</span>
           <span><strong id="rankMyL">0</strong> L</span>
           <span><strong id="rankMyP">0</strong> <svg class="ui-ico sm blood"><use href="#ico-puzzle"/></svg></span>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Ratings by Competitive Variant</div>
+        <div id="variantRatingsGrid" class="variant-ratings-grid"></div>
+        <div class="xp-track-wrap">
+          <div class="xp-track"><div id="rankXpFill" class="xp-fill" style="width:0%"></div></div>
+          <small id="rankXpNext" class="muted">250 XP to Silver</small>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Local Practice Cup <small class="muted">Offline 3-Round Bracket</small></div>
+        <div id="localCupBox"></div>
       </div>
 
       <div id="leaderboardList" class="leaderboard-list"></div>
@@ -386,6 +424,11 @@
         <div id="uiModeSwitch" class="big-tabs">
           <button type="button" data-uimode="dark" class="active">☾ Dark Mode</button>
           <button type="button" data-uimode="light">☀ Light Mode</button>
+        </div>
+        <div class="divider"><span>theme accent</span></div>
+        <div id="accentSwitch" class="big-tabs sm">
+          <button type="button" data-accent="crimson" class="active">Crimson &amp; Gold</button>
+          <button type="button" data-accent="cyan">Midnight Ice Cyan</button>
         </div>
         <div class="divider"><span>graphics quality</span></div>
         <div id="qualitySwitch" class="big-tabs sm">
@@ -417,14 +460,19 @@
         </div>
       </div>
 
-      <!-- Audio & Controls -->
+      <!-- Audio, Coach & Accessibility -->
       <div class="card">
-        <div class="card-label">Audio &amp; Controls</div>
+        <div class="card-label">Audio, Coach &amp; Accessibility</div>
         <div class="toggle-list">
           <label class="toggle-row"><span>Sound Effects</span><input type="checkbox" id="toggleSound" checked></label>
+          <label class="toggle-row"><span>Master Volume <small id="volumePctLbl" class="muted">85%</small></span><input type="range" id="volumeSlider" min="0" max="100" value="85" class="vol-slider"></label>
           <label class="toggle-row"><span>Ambient Music</span><input type="checkbox" id="toggleMusic"></label>
           <label class="toggle-row"><span>Vibration Haptics</span><input type="checkbox" id="toggleHaptics" checked></label>
           <label class="toggle-row"><span>Evaluation Bar</span><input type="checkbox" id="toggleEvalBar" checked></label>
+          <label class="toggle-row"><span>Bloodline Coach Tips</span><input type="checkbox" id="toggleCoach" checked></label>
+          <label class="toggle-row"><span>Coach Detail</span><select id="coachLevelSelect" class="mini-select"><option value="beginner">Beginner</option><option value="advanced">Advanced</option></select></label>
+          <label class="toggle-row"><span>Reduced Motion</span><input type="checkbox" id="toggleReducedMotion"></label>
+          <label class="toggle-row"><span>High Contrast</span><input type="checkbox" id="toggleHighContrast"></label>
         </div>
       </div>
 
@@ -491,6 +539,11 @@
           <span id="puzzleGoal">Find the winning move!</span>
         </div>
         <button id="puzzleNextBtn" class="btn-primary sm" type="button" hidden>Next →</button>
+      </div>
+
+      <div id="coachBar" class="coach-bar" hidden role="status" aria-live="polite">
+        <strong id="coachTag">Coach</strong>
+        <span id="coachText"></span>
       </div>
 
       <div id="disconnectBanner" class="disconnect-banner" hidden role="status" aria-live="polite"></div>
@@ -713,6 +766,8 @@
   <script src="vendor/peerjs.min.js"></script>
   <script src="vendor/three.min.js"></script>
   <script src="engine.js"></script>
+  <script src="coach.js"></script>
+  <script src="openings.js"></script>
   <script src="puzzles.js"></script>
   <script src="features.js"></script>
   <script src="audio.js"></script>
