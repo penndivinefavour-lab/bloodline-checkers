@@ -29,7 +29,7 @@ jobs:
       - name: Bundle web assets into Android assets/www
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp index.html style.css app.js engine.js features.js puzzles.js hero3d.js supabase.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
+          cp index.html style.css app.js engine.js features.js puzzles.js audio.js scene3d.js hero3d.js supabase.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
           cp -r icons vendor assets android/app/src/main/assets/www/
 
       - name: Restore permanent release signing keystore
@@ -45,7 +45,7 @@ jobs:
               -alias bloodline \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass bloodline2026 -keypass bloodline2026 \
-              -dname "CN=Bloodline Checkers, O=ICON Studios, C=CM"
+              -dname "CN=Bloodline Checker, O=ICON Studios, C=CM"
             echo "Generated initial keystore — export once to KEYSTORE_B64 secret for seamless upgrades."
           fi
 
@@ -73,9 +73,9 @@ jobs:
       - name: Publish APK to GitHub Release (latest)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.0.0
-          name: Bloodline Checkers v5.0.0
-          body: "Cinematic levitating 3D hero piece, huge clear icons, 120 verified puzzles + Training Academy, Easy/Medium/Hard 15-level Campaign, Match Replay Viewer, Supabase Auth & Update Checker, Online Leave/Forfeit alerts, and v1+v2+v3 signed APK."
+          tag_name: v6.0.0
+          name: Bloodline Checker v6.0.0
+          body: "Bloodline Checker v6.0.0 — New crimson & gold logo and palette, custom SVG icon pack, landscape console rail & 3-zone match layout with live Move Log, Three.js r149 PBR 3D hero & optional 3D tabletop board (with 2D fallback), procedural wood/foley Web Audio, Lobby Ready check, Offer Draw flow, TURN relay config, 15s reconnect grace timer, active match persistence, Supabase cloud sync & Android bloodline://auth deep link, OnBackInvokedCallback, WOFF2 fonts (-741 KB), 120 verified puzzles & 6 lessons."
           files: BloodlineCheckers.apk
           make_latest: "true"
         env:
