@@ -1,5 +1,5 @@
-/* Bloodline Checker v5.1 — Offline Service Worker (PWA) */
-const CACHE_NAME = 'bloodline-checker-v5.1.0-p3';
+/* Bloodline Checker — Offline Service Worker (PWA) */
+const CACHE_NAME = 'bloodline-checker-v6.0.0-p4';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,12 +8,15 @@ const CORE_ASSETS = [
   './puzzles.js',
   './features.js',
   './hero3d.js',
+  './scene3d.js',
+  './audio.js',
   './supabase.js',
   './worker.js',
   './online.js',
   './app.js',
   './manifest.json',
   './vendor/peerjs.min.js',
+  './vendor/three.min.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

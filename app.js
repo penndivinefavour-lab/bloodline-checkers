@@ -76,9 +76,11 @@
   // Replay Viewer
   let replayData = null, replayStep = 0, replayTimer = null;
 
-  // Pieces DOM + Drag
+  // Pieces DOM + Drag + 3D Engine
   let nextPieceId = 1, pieces = new Map(), drag = null, suppressNextClick = false;
-  let audioCtx = null, musicNodes = null, toastTimer = null, chatPopTimer = null, deferredPrompt = null;
+  let toastTimer = null, chatPopTimer = null, deferredPrompt = null;
+  let scene3d = null, scene3dUnavailable = false;
+  const board3dCanvas = $('board3dCanvas');
 
   const boardEl = $('board'), boardFrame = $('boardFrame'), fxLayer = $('fxLayer'), chatPop = $('chatPop'), toastEl = $('toast');
   const sideName = (s) => (s === RED ? 'Crimson' : 'Ivory');
@@ -91,54 +93,92 @@
   const sqName = (i) => String.fromCharCode(97 + (i & 7)) + (8 - (i >> 3));
   const coordText = (f, t, cap) => sqName(f) + (cap ? '×' : '-') + sqName(t);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const canUseWebGL = () => !!(window.BloodlineScene3D && window.BloodlineScene3D.hasWebGL && window.BloodlineScene3D.hasWebGL());
+  const isBoard3DActive = () => !!(profile.board3D && profile.graphicsQuality !== 'lite' && !scene3dUnavailable && canUseWebGL());
 
-  function haptic(p) { if (profile.hapticsOn && navigator.vibrate) try { navigator.vibrate(p); } catch (_) {} }
   function showToast(msg, ms) { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, ms || 2600); }
   function showAchievements(list) { (list || []).forEach((a, i) => setTimeout(() => { snd.achieve(); showToast(a.icon + ' ' + a.title + ' unlocked!', 3000); }, i * 1300)); }
 
-  /* ==================== AUDIO & AMBIENT MUSIC ==================== */
-  function ensureAudio() { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); return audioCtx; }
-  function tone(f1, f2, dur, type, vol, delay) {
-    if (!profile.soundOn) return;
-    try {
-      const ctx = ensureAudio(), t = ctx.currentTime + (delay || 0);
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = type || 'triangle'; o.frequency.setValueAtTime(f1, t);
-      if (f2 && f2 !== f1) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-      g.gain.setValueAtTime(vol || 0.055, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
-    } catch (_) {}
-  }
-  const snd = {
-    select: () => { tone(540, 620, 0.06, 'sine', 0.032); haptic(10); },
-    move: () => { tone(240, 128, 0.095, 'triangle', 0.065); haptic(16); },
-    capture: () => { tone(180, 68, 0.16, 'sawtooth', 0.06); tone(330, 150, 0.11, 'triangle', 0.045, 0.03); haptic([28, 28, 42]); },
-    promote: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.048, i * 0.065)); haptic([35, 30, 65]); },
-    shield: () => { tone(420, 760, 0.22, 'sine', 0.05); haptic(35); },
-    eclipse: () => { tone(120, 56, 0.34, 'sawtooth', 0.06); haptic([50, 40, 85]); },
-    blood: () => { tone(320, 540, 0.16, 'sine', 0.04); haptic(22); },
-    tick: () => tone(920, 860, 0.03, 'square', 0.015),
-    win: () => [440, 554, 659, 880, 1108].forEach((f, i) => tone(f, f, 0.28, 'triangle', 0.052, i * 0.09)),
-    lose: () => [392, 349, 311, 261].forEach((f, i) => tone(f, f, 0.26, 'triangle', 0.048, i * 0.12)),
-    draw: () => [392, 440, 392].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.04, i * 0.12)),
-    notify: () => { tone(660, 660, 0.08, 'sine', 0.04); tone(880, 880, 0.13, 'sine', 0.04, 0.08); haptic(18); },
-    achieve: () => [587, 740, 880, 1175].forEach((f, i) => tone(f, f, 0.18, 'sine', 0.045, i * 0.06)),
-    error: () => { tone(210, 160, 0.12, 'sawtooth', 0.035); haptic([35, 25, 35]); },
+  /* ==================== AUDIO & FOLEY (extracted to audio.js) ==================== */
+  const snd = window.BloodlineAudio ? window.BloodlineAudio.createAudio(() => profile) : {
+    select(){}, move(){}, capture(){}, promote(){}, intro(){}, shield(){}, eclipse(){}, blood(){},
+    tick(){}, win(){}, lose(){}, draw(){}, notify(){}, achieve(){}, error(){}, updateMusic(){}, haptic(){},
   };
-  function updateMusic() {
-    if (!profile.musicOn) {
-      if (musicNodes) { const old = musicNodes; try { old.g.gain.linearRampToValueAtTime(0.0001, old.ctx.currentTime + 0.3); } catch (_) {} setTimeout(() => old.o.forEach((x) => { try { x.stop(); } catch (_) {} }), 350); musicNodes = null; }
-      return;
+  const updateMusic = () => snd.updateMusic();
+
+  /* ==================== HERO 3D & BOARD 3D HELPERS ==================== */
+  function mountHero() {
+    if (!window.BloodlineHero3D) return;
+    if (hero3d) { try { hero3d.destroy(); } catch (_) {} hero3d = null; }
+    // Replace canvas element so WebGL <-> 2D context switching never fails
+    const old = $('heroCanvas');
+    if (!old) return;
+    const fresh = old.cloneNode(false);
+    old.parentNode.replaceChild(fresh, old);
+    hero3d = window.BloodlineHero3D.mount(fresh, {
+      pieceStyle: profile.pieceStyle,
+      uiMode: profile.uiMode,
+      quality: profile.graphicsQuality || 'cinematic',
+    });
+    if (activeView !== 'home' && hero3d) hero3d.pause();
+  }
+
+  function ensureScene3D() {
+    if (!isBoard3DActive()) {
+      boardFrame.classList.remove('mode-3d');
+      if (board3dCanvas) board3dCanvas.hidden = true;
+      if (scene3d) scene3d.pause();
+      return null;
     }
-    if (musicNodes) return;
-    try {
-      const ctx = ensureAudio(), g = ctx.createGain(), f = ctx.createBiquadFilter();
-      f.type = 'lowpass'; f.frequency.value = 320;
-      g.gain.value = 0.0001; g.gain.linearRampToValueAtTime(0.025, ctx.currentTime + 1);
-      f.connect(g).connect(ctx.destination);
-      const o = [110, 164.81, 220, 261.63].map((hz, i) => { const osc = ctx.createOscillator(); osc.type = i % 2 ? 'triangle' : 'sine'; osc.frequency.value = hz; osc.connect(f); osc.start(); return osc; });
-      musicNodes = { ctx, g, o };
-    } catch (_) {}
+    if (!scene3d && window.BloodlineScene3D && board3dCanvas) {
+      scene3d = window.BloodlineScene3D.mount(board3dCanvas, {
+        boardSkin: profile.boardSkin,
+        pieceStyle: profile.pieceStyle,
+        uiMode: profile.uiMode,
+      });
+      if (!scene3d) {
+        scene3dUnavailable = true;
+        boardFrame.classList.remove('mode-3d');
+        board3dCanvas.hidden = true;
+        return null;
+      }
+      board3dCanvas.addEventListener('pointerdown', (ev) => {
+        if (!isBoard3DActive() || !scene3d) return;
+        const idx = scene3d.getSquareAt(ev.clientX, ev.clientY);
+        if (idx >= 0) handleSquareAction(idx);
+      });
+    }
+    boardFrame.classList.add('mode-3d');
+    if (board3dCanvas) board3dCanvas.hidden = false;
+    return scene3d;
+  }
+
+  function syncScene3D() {
+    const b3dBtn = $('board3dBtn');
+    if (b3dBtn) {
+      b3dBtn.hidden = !canUseWebGL() || profile.graphicsQuality === 'lite';
+      b3dBtn.classList.toggle('active', isBoard3DActive());
+      b3dBtn.textContent = isBoard3DActive() ? '3D' : '2D';
+    }
+    if (activeView !== 'game') { if (scene3d) scene3d.pause(); return; }
+    const s = ensureScene3D();
+    if (!s) return;
+    const targets = selected !== null ? legalCache.map((m) => ({ to: m.path[1], capture: m.captures.length > 0 })) : [];
+    s.resume();
+    s.updateState({
+      board,
+      flipped,
+      skin: profile.boardSkin || 'walnut-maple',
+      pieceStyle: profile.pieceStyle || 'resin',
+      uiMode: profile.uiMode || 'dark',
+      selected,
+      lastMove,
+      hintMove,
+      targets,
+      altars: (ruleset === 'bloodmoon' && mode !== 'puzzle' && mode !== 'lesson') ? ALTARS : [],
+      shields: ruleset === 'bloodmoon' ? shields : { red: -1, ivory: -1 },
+      winner,
+    });
   }
 
   /* ==================== APPEARANCE & CURRENCY ==================== */
@@ -149,7 +189,14 @@
     const mc = $('metaThemeColor'); if (mc) mc.content = profile.uiMode === 'light' ? '#F7F1F2' : '#090305';
     $('modeIcon').innerHTML = svgIco(profile.uiMode === 'light' ? 'moon' : 'sun');
     document.querySelectorAll('#uiModeSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.uimode === profile.uiMode));
+    document.querySelectorAll('#qualitySwitch button').forEach((b) => b.classList.toggle('active', b.dataset.quality === (profile.graphicsQuality || 'cinematic')));
+    const gNote = $('graphicsNote');
+    if (gNote) {
+      const rType = hero3d && hero3d.getRendererType ? hero3d.getRendererType().toUpperCase() : '2D';
+      gNote.textContent = 'Active hero engine: ' + rType + ' · ' + (canUseWebGL() ? 'WebGL supported' : '2D fallback active');
+    }
     if (hero3d) hero3d.setStyle(profile.pieceStyle, profile.uiMode);
+    if (activeView === 'game') syncScene3D();
   }
   function syncCurrency() {
     $('coinsChip').textContent = String(profile.coins);
@@ -179,7 +226,8 @@
     if (v === 'replay') renderReplays();
     if (v === 'rank') renderRank();
     if (v === 'settings') renderSettings();
-    if (v === 'game') { buildBoardDOM(); rebuildPieces(); renderGame(); }
+    if (v === 'game') { buildBoardDOM(); rebuildPieces(); renderGame(); if (scene3d && isBoard3DActive()) scene3d.playIntro(); }
+    else if (scene3d) { scene3d.pause(); }
     syncCurrency();
     window.scrollTo(0, 0);
   }
@@ -546,11 +594,55 @@
     applyBadges();
   }
   function findPieceAt(pos) { for (const p of pieces.values()) if (p.pos === pos) return p; return null; }
+  function spawnSparks(i, col, count) {
+    const p = sqCenterPct(i);
+    for (let k = 0; k < (count || 10); k++) {
+      const sp = document.createElement('span');
+      sp.className = 'fx-spark';
+      sp.style.left = p.x + '%'; sp.style.top = p.y + '%';
+      if (col) sp.style.background = col;
+      const ang = (k / (count || 10)) * Math.PI * 2 + Math.random() * 0.4;
+      const dist = 26 + Math.random() * 34;
+      sp.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+      sp.style.setProperty('--dy', (Math.sin(ang) * dist).toFixed(1) + 'px');
+      fxLayer.appendChild(sp);
+      setTimeout(() => sp.remove(), 580);
+    }
+  }
+  function spawnCrownDrop(i) {
+    const p = sqCenterPct(i), el = document.createElement('div');
+    el.className = 'fx-crown'; el.textContent = '♛';
+    el.style.left = p.x + '%'; el.style.top = p.y + '%';
+    fxLayer.appendChild(el);
+    setTimeout(() => el.remove(), 680);
+  }
   function animateHop(piece, from, to, capIdx, promote) {
     const tok = animToken;
-    if (piece) { piece.pos = to; piece.el.style.transform = posTransform(to); if (promote) { piece.king = true; piece.el.querySelector('.disc').innerHTML = '<span class="crown">♛</span>'; spawnRing(to, '#FFE49E'); spawnFloat(to, 'CROWNED!', '#FFE49E'); } }
-    if (capIdx !== null && capIdx !== undefined) { spawnRing(capIdx, '#FF9A4D'); const v = findPieceAt(capIdx); if (v) { v.el.classList.add('taken'); pieces.delete(v.id); setTimeout(() => v.el.remove(), 340); } snd.capture(); } else snd.move();
-    return sleep(250).then(() => tok === animToken);
+    if (scene3d && isBoard3DActive()) {
+      scene3d.playHop(from, to, capIdx, promote);
+    }
+    if (piece) {
+      piece.pos = to;
+      piece.el.classList.add('hopping');
+      piece.el.style.transform = posTransform(to);
+      setTimeout(() => { if (piece.el) piece.el.classList.remove('hopping'); }, 240);
+      if (promote) {
+        piece.king = true;
+        piece.el.querySelector('.disc').innerHTML = '<span class="crown">♛</span>';
+        spawnRing(to, '#FCE2AE');
+        spawnCrownDrop(to);
+        spawnSparks(to, '#FCE2AE', 12);
+        spawnFloat(to, 'CROWNED!', '#FCE2AE');
+      }
+    }
+    if (capIdx !== null && capIdx !== undefined) {
+      spawnRing(capIdx, '#E63B57');
+      spawnSparks(capIdx, '#E63B57', 10);
+      const v = findPieceAt(capIdx);
+      if (v) { v.el.classList.add('taken'); pieces.delete(v.id); setTimeout(() => v.el.remove(), 340); }
+      snd.capture();
+    } else snd.move();
+    return sleep(260).then(() => tok === animToken);
   }
 
   /* ==================== DRAG & TAP ==================== */
@@ -717,7 +809,7 @@
     $('chatToggleBtn').hidden = mode !== 'online' || !netState.connected;
     $('resignBtn').disabled = mode === 'puzzle' || mode === 'lesson' || winner !== 0 || busy || (mode === 'online' && !netState.connected);
     $('newBtnLbl').textContent = mode === 'puzzle' || mode === 'lesson' ? 'Retry' : (winner ? 'Again' : 'New');
-    applyBadges(); renderWinnerUI(false);
+    applyBadges(); syncScene3D(); renderWinnerUI(false);
   }
 
   /* ==================== WINNER / FORFEIT / DRAW ==================== */
@@ -794,6 +886,7 @@
       }
     }
     syncCurrency(); renderGame(); renderWinnerUI(true);
+    if (scene3d && isBoard3DActive()) scene3d.playSpotlight();
   }
 
   function checkWinner(rep) {
@@ -1134,11 +1227,17 @@
     blood = { red: 0, ivory: 0 }; shields = { red: -1, ivory: -1 };
     rematchRequestedByMe = false; rematchRequestedByOpp = false; lastMatchRewards = null;
     resetRepetition(); buildBoardDOM(); rebuildPieces(); startTimer(); renderGame();
+    boardFrame.classList.remove('intro-anim'); void boardFrame.offsetWidth; boardFrame.classList.add('intro-anim');
+    setTimeout(() => boardFrame.classList.remove('intro-anim'), 650);
+    if (activeView === 'game') {
+      snd.intro();
+      if (scene3d && isBoard3DActive()) scene3d.playIntro();
+    }
   }
 
   /* ==================== WIRE EVENTS ==================== */
   applyAppearance(); syncCurrency();
-  if (window.BloodlineHero3D) hero3d = window.BloodlineHero3D.mount($('heroCanvas'), { pieceStyle: profile.pieceStyle, uiMode: profile.uiMode });
+  mountHero();
 
   document.querySelectorAll('#bottomNav button').forEach((b) => b.addEventListener('click', () => { snd.select(); showView(b.dataset.view); }));
   $('topBrandBtn').addEventListener('click', () => showView('home'));
@@ -1325,8 +1424,28 @@
   $('closeChatBtn').addEventListener('click', () => { $('chatModal').hidden = true; });
   $('chatForm').addEventListener('submit', (e) => { e.preventDefault(); const t = $('chatInput').value.trim(); if (t && netState.connected) { appendChat(profile.name, t, true); net.send({ type: 'chat', name: profile.name, text: t }); $('chatInput').value = ''; } });
 
-  // Settings
+  // Settings & Graphics Quality
   document.querySelectorAll('#uiModeSwitch button').forEach((b) => b.addEventListener('click', () => { profile.uiMode = b.dataset.uimode; F.saveProfile(profile); applyAppearance(); snd.select(); }));
+  document.querySelectorAll('#qualitySwitch button').forEach((b) => b.addEventListener('click', () => {
+    profile.graphicsQuality = b.dataset.quality;
+    if (profile.graphicsQuality === 'lite') profile.board3D = false;
+    F.saveProfile(profile);
+    mountHero();
+    applyAppearance();
+    snd.select();
+    showToast('Graphics: ' + b.textContent);
+  }));
+  $('board3dBtn').addEventListener('click', () => {
+    if (!canUseWebGL()) { showToast('WebGL not available on this device.'); return; }
+    profile.board3D = !profile.board3D;
+    if (profile.board3D && profile.graphicsQuality === 'lite') profile.graphicsQuality = 'cinematic';
+    F.saveProfile(profile);
+    mountHero();
+    applyAppearance();
+    if (profile.board3D && scene3d) scene3d.playIntro();
+    snd.select();
+    showToast(profile.board3D ? '3D Tabletop enabled' : '2D Tactical board enabled');
+  });
   $('toggleSound').addEventListener('change', (e) => { profile.soundOn = e.target.checked; F.saveProfile(profile); });
   $('toggleMusic').addEventListener('change', (e) => { profile.musicOn = e.target.checked; F.saveProfile(profile); updateMusic(); });
   $('toggleHaptics').addEventListener('change', (e) => { profile.hapticsOn = e.target.checked; F.saveProfile(profile); });
@@ -1380,8 +1499,8 @@
     }
     return 'exit';
   };
-  window.bloodlineOnPause = function () { if (hero3d) hero3d.pause(); };
-  window.bloodlineOnResume = function () { if (activeView === 'home' && hero3d) hero3d.resume(); };
+  window.bloodlineOnPause = function () { if (hero3d) hero3d.pause(); if (scene3d) scene3d.pause(); };
+  window.bloodlineOnResume = function () { if (activeView === 'home' && hero3d) hero3d.resume(); if (activeView === 'game' && scene3d && isBoard3DActive()) scene3d.resume(); };
 
   // Startup
   initSupabase();

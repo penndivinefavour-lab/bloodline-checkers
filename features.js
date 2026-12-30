@@ -100,6 +100,8 @@
       unlockedSkins: ['walnut-maple'],
       unlockedPieces: ['resin', 'crimson'],
       playClass: 'classic',
+      graphicsQuality: 'cinematic',
+      board3D: false,
       evalBarOn: true,
       soundOn: true,
       musicOn: false,
