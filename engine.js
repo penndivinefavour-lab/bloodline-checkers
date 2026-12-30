@@ -1,41 +1,146 @@
-/* Bloodline Checkers — rules & AI engine v3.0
-   Supports Classic English Draughts + optional Blood Moon shielded pieces.
-   Works both in the page and inside a Web Worker (importScripts). */
+/* Bloodline Checker — Multi-Variant Draughts Rules & AI Engine v7.0
+   Single source of truth for English, Brazilian, Russian, International (10x10), and Blood Moon.
+   Fixes v6.0.0 chainsFrom() ghost-self blocking bug on loop captures.
+   Works identically in Main Thread, Web Worker (importScripts), and Node.js. */
 (function (root) {
   'use strict';
 
   const RED = 1;    // player 1 / host, moves up (row decreasing)
   const IVORY = -1; // player 2 / AI / guest, moves down (row increasing)
   const SIZE = 8;
-
-  // 4 symmetric middle-rank dark squares that act as Blood Moon Altars in variant mode.
-  // c5 (26), f4 (37), e5 (28), d4 (35) — actually let's verify dark squares: (r+c)&1 === 1
-  // r=3 (row 5): (3,0)=24, (3,2)=26 (c5), (3,4)=28 (e5), (3,6)=30
-  // r=4 (row 4): (4,1)=33, (4,3)=35 (d4), (4,5)=37 (f4), (4,7)=39
   const BLOOD_ALTARS = [26, 28, 35, 37];
 
-  function initialBoard() {
-    const b = new Int8Array(64);
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 8; c++) if ((r + c) & 1) b[r * 8 + c] = IVORY;
+  /* ==================== CONFIGURATION-DRIVEN RULESETS ==================== */
+  const RULESETS = {
+    english: {
+      id: 'english',
+      name: 'English Draughts',
+      shortName: 'English',
+      size: 8,
+      pieceRows: 3,
+      backwardManCapture: false,
+      flyingKing: false,
+      maxCapture: false,
+      removeCaptured: 'immediate',       // cleared during walk (English)
+      promoteDuringChain: 'stop',        // promote and immediately end turn
+      drawQuietPlies: 80,                // 40 moves without capture or man move
+      competitive: true,
+      desc: '8×8 · Short kings · Forward captures · Classic rules',
+    },
+    brazilian: {
+      id: 'brazilian',
+      name: 'Brazilian Draughts',
+      shortName: 'Brazilian',
+      size: 8,
+      pieceRows: 3,
+      backwardManCapture: true,
+      flyingKing: true,
+      maxCapture: true,
+      removeCaptured: 'end',             // Turkish strike: ghost blocks until turn ends
+      promoteDuringChain: 'end-of-turn', // only crowns if ending turn on back row
+      drawQuietPlies: 40,                // 20 moves without capture or man move
+      competitive: true,
+      desc: '8×8 · Flying kings · Backward capture · Max capture',
+    },
+    russian: {
+      id: 'russian',
+      name: 'Russian Draughts',
+      shortName: 'Russian',
+      size: 8,
+      pieceRows: 3,
+      backwardManCapture: true,
+      flyingKing: true,
+      maxCapture: false,
+      removeCaptured: 'end',
+      promoteDuringChain: 'immediate-continue', // instant flying king mid-capture!
+      drawQuietPlies: 30,                // 15 moves without capture or man move
+      competitive: true,
+      desc: '8×8 · Flying kings · Instant mid-chain promotion',
+    },
+    international: {
+      id: 'international',
+      name: 'International Draughts',
+      shortName: 'International',
+      size: 10,
+      pieceRows: 4,
+      backwardManCapture: true,
+      flyingKing: true,
+      maxCapture: true,
+      removeCaptured: 'end',
+      promoteDuringChain: 'end-of-turn',
+      drawQuietPlies: 50,                // 25 moves without capture or man move
+      competitive: true,
+      desc: '10×10 · 20 pieces · Flying kings · Max capture',
+    },
+    bloodmoon: {
+      id: 'bloodmoon',
+      name: 'Blood Moon',
+      shortName: 'Blood Moon',
+      size: 8,
+      pieceRows: 3,
+      backwardManCapture: false,
+      flyingKing: false,
+      maxCapture: false,
+      removeCaptured: 'immediate',
+      promoteDuringChain: 'stop',
+      drawQuietPlies: 80,
+      competitive: false,
+      customPowers: true,
+      desc: '8×8 · Altars · Shield (1) & Eclipse Crown (3)',
+    },
+  };
+
+  const RULESET_LIST = Object.values(RULESETS);
+
+  function getRuleset(rulesetOrId) {
+    if (!rulesetOrId) return RULESETS.english;
+    if (typeof rulesetOrId === 'object' && rulesetOrId.size) return rulesetOrId;
+    if (rulesetOrId === 'classic' || rulesetOrId === 'blitz') return RULESETS.english;
+    return RULESETS[rulesetOrId] || RULESETS.english;
+  }
+
+  function sizeFromBoard(board, rs) {
+    if (board && board.length === 100) return 10;
+    if (board && board.length === 64) return 8;
+    return rs ? rs.size : 8;
+  }
+
+  function initialBoard(rulesetId) {
+    const rs = getRuleset(rulesetId);
+    const sz = rs.size;
+    const b = new Int8Array(sz * sz);
+    for (let r = 0; r < rs.pieceRows; r++) {
+      for (let c = 0; c < sz; c++) if ((r + c) & 1) b[r * sz + c] = IVORY;
     }
-    for (let r = 5; r < 8; r++) {
-      for (let c = 0; c < 8; c++) if ((r + c) & 1) b[r * 8 + c] = RED;
+    for (let r = sz - rs.pieceRows; r < sz; r++) {
+      for (let c = 0; c < sz; c++) if ((r + c) & 1) b[r * sz + c] = RED;
     }
     return b;
   }
 
   function sideOf(p) { return p > 0 ? RED : IVORY; }
   function isKing(p) { return Math.abs(p) === 2; }
-  function rowOf(i) { return i >> 3; }
-  function colOf(i) { return i & 7; }
-  function playable(i) { return ((rowOf(i) + colOf(i)) & 1) === 1; }
+  function rowOf(i, sz) { const s = sz || 8; return (i / s) | 0; }
+  function colOf(i, sz) { const s = sz || 8; return i % s; }
+  function playable(i, sz) { const s = sz || 8; return ((rowOf(i, s) + colOf(i, s)) & 1) === 1; }
   function opponent(side) { return -side; }
 
-  function dirsFor(piece) {
-    if (piece === 1) return [[-1, -1], [-1, 1]];       // red man
-    if (piece === -1) return [[1, -1], [1, 1]];        // ivory man
-    return [[-1, -1], [-1, 1], [1, -1], [1, 1]];       // king
+  const ALL_DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+  function quietDirsFor(piece) {
+    if (piece === 1) return [[-1, -1], [-1, 1]];
+    if (piece === -1) return [[1, -1], [1, 1]];
+    return ALL_DIRS;
+  }
+
+  function captureDirsFor(piece, rs) {
+    if (isKing(piece)) return ALL_DIRS;
+    if (rs && rs.backwardManCapture) return ALL_DIRS;
+    return piece === 1 ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+  }
+
+  function isBackRow(r, side, sz) {
+    return (side === RED && r === 0) || (side === IVORY && r === sz - 1);
   }
 
   function isShielded(idx, shielded) {
@@ -44,81 +149,187 @@
     return shielded === idx;
   }
 
-  // All capture chains for a single piece, starting at `from`.
-  function chainsFrom(board, from, shielded) {
+  /* ==================== CAPTURE-CHAIN GENERATOR (SHORT + FLYING KINGS) ==================== */
+  function chainsFrom(board, from, shielded, rulesetId) {
+    const rs = getRuleset(rulesetId);
+    const sz = sizeFromBoard(board, rs);
     const piece = board[from];
     if (!piece) return [];
     const side = sideOf(piece);
     const out = [];
+    const startWasKing = isKing(piece);
 
-    function walk(b, at, p, path, captured, promoted) {
-      if (promoted) { // promotion ends the turn in American/English checkers
+    // CRITICAL FIX (v7.0): vacate the starting square IMMEDIATELY so multi-jump loops
+    // returning to `from` are NEVER illegally blocked by a ghost of the moving piece!
+    const baseBoard = board.slice();
+    baseBoard[from] = 0;
+
+    function walk(b, at, p, path, captured, capSet, stoppedByProm) {
+      if (stoppedByProm) {
         out.push({ from, to: at, path: path.slice(), captures: captured.slice(), promote: true });
         return;
       }
+      const r0 = rowOf(at, sz), c0 = colOf(at, sz);
+      const kingNow = isKing(p);
       let extended = false;
-      for (const [dr, dc] of dirsFor(p)) {
-        const mr = rowOf(at) + dr, mc = colOf(at) + dc;
-        const lr = rowOf(at) + 2 * dr, lc = colOf(at) + 2 * dc;
-        if (mr < 0 || mr > 7 || mc < 0 || mc > 7 || lr < 0 || lr > 7 || lc < 0 || lc > 7) continue;
-        const mid = mr * 8 + mc, land = lr * 8 + lc;
-        const victim = b[mid];
-        if (!victim || sideOf(victim) === side || b[land] !== 0) continue;
-        if (isShielded(mid, shielded)) continue;
-        extended = true;
-        const nb = b.slice();
-        nb[mid] = 0;
-        let np = p;
-        let prom = false;
-        if (!isKing(p) && ((side === RED && lr === 0) || (side === IVORY && lr === 7))) {
-          np = side * 2;
-          prom = true;
+
+      if (kingNow && rs.flyingKing) {
+        // FLYING KING CAPTURE: slide along ray, find first uncaptured opponent, land on any empty square beyond
+        for (const [dr, dc] of ALL_DIRS) {
+          let r = r0 + dr, c = c0 + dc;
+          let mid = -1;
+          while (r >= 0 && r < sz && c >= 0 && c < sz) {
+            const sq = r * sz + c;
+            const v = b[sq];
+            if (v !== 0) {
+              // Friendly piece, already-captured ghost victim, or shielded piece blocks this ray
+              if (sideOf(v) === side || capSet.has(sq) || isShielded(sq, shielded)) break;
+              mid = sq;
+              break;
+            }
+            r += dr; c += dc;
+          }
+          if (mid < 0) continue;
+          // Scan every consecutive empty landing square immediately beyond `mid`
+          let lr = rowOf(mid, sz) + dr, lc = colOf(mid, sz) + dc;
+          while (lr >= 0 && lr < sz && lc >= 0 && lc < sz) {
+            const land = lr * sz + lc;
+            if (b[land] !== 0) break;
+            extended = true;
+            const nb = b;
+            let restoreVal = 0;
+            if (rs.removeCaptured === 'immediate') {
+              restoreVal = nb[mid];
+              nb[mid] = 0;
+            }
+            capSet.add(mid);
+            path.push(land);
+            captured.push(mid);
+            walk(nb, land, p, path, captured, capSet, false);
+            captured.pop();
+            path.pop();
+            capSet.delete(mid);
+            if (rs.removeCaptured === 'immediate') nb[mid] = restoreVal;
+            lr += dr; lc += dc;
+          }
         }
-        nb[land] = np;
-        path.push(land);
-        captured.push(mid);
-        walk(nb, land, np, path, captured, prom);
-        captured.pop();
-        path.pop();
+      } else {
+        // SHORT JUMP (men in all variants + kings in English/Blood Moon)
+        for (const [dr, dc] of captureDirsFor(p, rs)) {
+          const mr = r0 + dr, mc = c0 + dc;
+          const lr = r0 + 2 * dr, lc = c0 + 2 * dc;
+          if (mr < 0 || mr >= sz || mc < 0 || mc >= sz || lr < 0 || lr >= sz || lc < 0 || lc >= sz) continue;
+          const mid = mr * sz + mc, land = lr * sz + lc;
+          const victim = b[mid];
+          if (!victim || sideOf(victim) === side || b[land] !== 0) continue;
+          if (capSet.has(mid) || isShielded(mid, shielded)) continue;
+          extended = true;
+
+          const nb = b;
+          let restoreVal = 0;
+          if (rs.removeCaptured === 'immediate') {
+            restoreVal = nb[mid];
+            nb[mid] = 0;
+          }
+          capSet.add(mid);
+
+          let np = p;
+          let stopNow = false;
+          if (!kingNow && isBackRow(lr, side, sz)) {
+            if (rs.promoteDuringChain === 'stop') {
+              np = side * 2;
+              stopNow = true;
+            } else if (rs.promoteDuringChain === 'immediate-continue') {
+              np = side * 2; // Russian: becomes flying king IMMEDIATELY & continues jumping!
+            }
+            // 'end-of-turn' (Brazilian / International): stays a man during chain!
+          }
+
+          path.push(land);
+          captured.push(mid);
+          walk(nb, land, np, path, captured, capSet, stopNow);
+          captured.pop();
+          path.pop();
+          capSet.delete(mid);
+          if (rs.removeCaptured === 'immediate') nb[mid] = restoreVal;
+        }
       }
-      if (!extended) {
+
+      if (!extended && captured.length > 0) {
+        const endR = rowOf(at, sz);
+        let promote = isKing(p) !== startWasKing;
+        if (!startWasKing && rs.promoteDuringChain === 'end-of-turn' && isBackRow(endR, side, sz)) {
+          promote = true;
+        }
         out.push({
           from,
           to: at,
           path: path.slice(),
           captures: captured.slice(),
-          promote: isKing(p) !== isKing(board[from]),
+          promote,
         });
       }
     }
 
-    walk(board, from, piece, [from], [], false);
+    walk(baseBoard, from, piece, [from], [], new Set(), false);
     return out;
   }
 
-  /** Returns all legal moves for `side` (mandatory capture enforced).
-      Optional `shielded` can be a square index or array of protected squares (Blood Moon mode). */
-  function legalMoves(board, side, restrictFrom, shielded) {
+  /** Returns all legal moves for `side` under `rulesetId` (default: 'english').
+      Enforces mandatory capture and (for Brazilian/International) maximum-capture priority. */
+  function legalMoves(board, side, restrictFrom, shielded, rulesetId) {
+    const rs = getRuleset(rulesetId);
+    const sz = sizeFromBoard(board, rs);
+    const len = sz * sz;
     const captures = [];
-    for (let i = 0; i < 64; i++) {
+
+    for (let i = 0; i < len; i++) {
       if (board[i] && sideOf(board[i]) === side && (restrictFrom === undefined || i === restrictFrom)) {
-        const cs = chainsFrom(board, i, shielded);
+        const cs = chainsFrom(board, i, shielded, rs);
         for (const m of cs) if (m.captures.length) captures.push(m);
       }
     }
-    if (captures.length) return captures;
+    if (captures.length) {
+      if (rs.maxCapture) {
+        let maxC = 0;
+        for (const m of captures) if (m.captures.length > maxC) maxC = m.captures.length;
+        // When restrictFrom is passed during interactive mid-chain check, compute global max first
+        if (restrictFrom !== undefined) {
+          for (let i = 0; i < len; i++) {
+            if (i !== restrictFrom && board[i] && sideOf(board[i]) === side) {
+              for (const m of chainsFrom(board, i, shielded, rs)) if (m.captures.length > maxC) maxC = m.captures.length;
+            }
+          }
+        }
+        return captures.filter((m) => m.captures.length === maxC);
+      }
+      return captures;
+    }
 
     const quiet = [];
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < len; i++) {
       const p = board[i];
       if (!p || sideOf(p) !== side || (restrictFrom !== undefined && i !== restrictFrom)) continue;
-      for (const [dr, dc] of dirsFor(p)) {
-        const r = rowOf(i) + dr, c = colOf(i) + dc;
-        if (r < 0 || r > 7 || c < 0 || c > 7) continue;
-        const to = r * 8 + c;
-        if (board[to]) continue;
-        const promote = !isKing(p) && ((side === RED && r === 0) || (side === IVORY && r === 7));
-        quiet.push({ from: i, to, path: [i, to], captures: [], promote });
+      const r0 = rowOf(i, sz), c0 = colOf(i, sz);
+      if (isKing(p) && rs.flyingKing) {
+        for (const [dr, dc] of ALL_DIRS) {
+          let r = r0 + dr, c = c0 + dc;
+          while (r >= 0 && r < sz && c >= 0 && c < sz) {
+            const to = r * sz + c;
+            if (board[to] !== 0) break;
+            quiet.push({ from: i, to, path: [i, to], captures: [], promote: false });
+            r += dr; c += dc;
+          }
+        }
+      } else {
+        for (const [dr, dc] of quietDirsFor(p)) {
+          const r = r0 + dr, c = c0 + dc;
+          if (r < 0 || r >= sz || c < 0 || c >= sz) continue;
+          const to = r * sz + c;
+          if (board[to]) continue;
+          const promote = !isKing(p) && isBackRow(r, side, sz);
+          quiet.push({ from: i, to, path: [i, to], captures: [], promote });
+        }
       }
     }
     return quiet;
@@ -135,7 +346,7 @@
 
   function countPieces(board) {
     let red = 0, ivory = 0, redKings = 0, ivoryKings = 0;
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < board.length; i++) {
       const p = board[i];
       if (p === 1) red++;
       else if (p === 2) { red++; redKings++; }
@@ -146,12 +357,12 @@
   }
 
   function positionKey(board, side) {
-    let s = side === RED ? 'R:' : 'I:';
-    for (let i = 0; i < 64; i++) {
-      if ((i & 7) === 0 || true) {
-        const r = i >> 3, c = i & 7;
+    const sz = sizeFromBoard(board);
+    let s = (sz === 10 ? '10:' : '') + (side === RED ? 'R:' : 'I:');
+    for (let r = 0; r < sz; r++) {
+      for (let c = 0; c < sz; c++) {
         if ((r + c) & 1) {
-          const p = board[i];
+          const p = board[r * sz + c];
           s += p === 0 ? '.' : (p === 1 ? 'r' : (p === 2 ? 'R' : (p === -1 ? 'w' : 'W')));
         }
       }
@@ -159,81 +370,93 @@
     return s;
   }
 
-  /** Rich static evaluation from RED's perspective (positive = Red better). */
-  function evaluate(board, altarsBonus) {
+  /* ==================== STATIC EVALUATION (8x8 + 10x10 + FLYING KINGS) ==================== */
+  function evaluate(board, altarsBonus, rulesetId) {
+    const rs = getRuleset(rulesetId);
+    const sz = sizeFromBoard(board, rs);
+    const mid = (sz - 1) / 2;
     let score = 0;
     let redCount = 0, ivoryCount = 0;
     const redKings = [], ivoryKings = [];
     const redPieces = [], ivoryPieces = [];
+    const kingBase = rs.flyingKing ? 285 : 195;
 
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < sz * sz; i++) {
       const p = board[i];
       if (!p) continue;
-      const side = sideOf(p), r = rowOf(i), c = colOf(i);
+      const side = sideOf(p), r = rowOf(i, sz), c = colOf(i, sz);
       const king = isKing(p);
-      let val = king ? 195 : 100;
+      let val = king ? kingBase : 100;
 
       if (side === RED) { redCount++; redPieces.push(i); if (king) redKings.push(i); }
       else { ivoryCount++; ivoryPieces.push(i); if (king) ivoryKings.push(i); }
 
       if (!king) {
-        const advance = side === RED ? (7 - r) : r;
+        const advance = side === RED ? (sz - 1 - r) : r;
         val += advance * 5;
-        // Back-row guard (keeps opponents from easy promotions)
-        if ((side === RED && r === 7) || (side === IVORY && r === 0)) {
-          val += (c >= 1 && c <= 6) ? 14 : 9;
+        if ((side === RED && r === sz - 1) || (side === IVORY && r === 0)) {
+          val += (c >= 1 && c <= sz - 2) ? 14 : 9;
         }
-        // Promotion threat bonus
-        if ((side === RED && r === 1) || (side === IVORY && r === 6)) val += 14;
+        if ((side === RED && r === 1) || (side === IVORY && r === sz - 2)) val += 14;
       } else {
-        // Active centralized kings dominate
-        const cd = Math.abs(3.5 - c) + Math.abs(3.5 - r);
-        val += Math.round((7 - cd) * 4);
+        const cd = Math.abs(mid - c) + Math.abs(mid - r);
+        val += Math.round((sz - 1 - cd) * (rs.flyingKing ? 5 : 4));
+        // Long diagonal control bonus for flying kings
+        if (rs.flyingKing && (r === c || r + c === sz - 1)) val += 14;
+        // Mobility bonus for flying kings (detects trapped kings!)
+        if (rs.flyingKing) {
+          let open = 0;
+          for (const [dr, dc] of ALL_DIRS) {
+            let rr = r + dr, cc = c + dc;
+            while (rr >= 0 && rr < sz && cc >= 0 && cc < sz && board[rr * sz + cc] === 0) {
+              open++; rr += dr; cc += dc;
+            }
+          }
+          val += open * 2;
+        }
       }
 
-      // Center control for all pieces
-      if (r >= 2 && r <= 5 && c >= 2 && c <= 5) val += 8;
-      // Edge safety / penalty (edges restrict mobility slightly for kings, protect men)
-      if (!king && (c === 0 || c === 7)) val += 3;
-
-      // In Blood Moon variant, standing near/on altar tiles is mildly valuable
-      if (altarsBonus && BLOOD_ALTARS.indexOf(i) !== -1) val += 9;
+      if (r >= 2 && r <= sz - 3 && c >= 2 && c <= sz - 3) val += 8;
+      if (!king && (c === 0 || c === sz - 1)) val += 3;
+      if (altarsBonus && sz === 8 && BLOOD_ALTARS.indexOf(i) !== -1) val += 9;
 
       score += side * val;
     }
 
-    // Endgame king chase: when ahead in material with kings, close distance to opponent pieces
+    // Endgame king chase
     const total = redCount + ivoryCount;
     if (total <= 8 && redCount !== ivoryCount) {
       const adv = redCount > ivoryCount ? RED : IVORY;
       const chasers = adv === RED ? redKings : ivoryKings;
       const targets = adv === RED ? ivoryPieces : redPieces;
       if (chasers.length && targets.length) {
-        let minDist = 16;
+        let minDist = sz * 2;
         for (const k of chasers) {
-          const kr = rowOf(k), kc = colOf(k);
+          const kr = rowOf(k, sz), kc = colOf(k, sz);
           for (const t of targets) {
-            const d = Math.abs(kr - rowOf(t)) + Math.abs(kc - colOf(t));
+            const d = Math.abs(kr - rowOf(t, sz)) + Math.abs(kc - colOf(t, sz));
             if (d < minDist) minDist = d;
           }
         }
-        score += adv * (14 - minDist) * 3;
+        score += adv * (sz * 2 - 2 - minDist) * 3;
       }
     }
 
     return score;
   }
 
-  function orderMoves(moves, ttMoveKey, altarsBonus) {
+  function orderMoves(moves, ttMoveKey, altarsBonus, sz) {
+    const s = sz || 8;
+    const mid = (s - 1) / 2;
     return moves.slice().sort((a, b) => {
-      const ka = ttMoveKey && (a.from * 64 + a.to === ttMoveKey) ? 50000 : 0;
-      const kb = ttMoveKey && (b.from * 64 + b.to === ttMoveKey) ? 50000 : 0;
-      const sa = ka + a.captures.length * 1000 + (a.promote ? 180 : 0) +
-        (3.5 - Math.abs(3.5 - colOf(a.to))) * 5 +
-        (altarsBonus && BLOOD_ALTARS.indexOf(a.to) !== -1 ? 45 : 0);
-      const sb = kb + b.captures.length * 1000 + (b.promote ? 180 : 0) +
-        (3.5 - Math.abs(3.5 - colOf(b.to))) * 5 +
-        (altarsBonus && BLOOD_ALTARS.indexOf(b.to) !== -1 ? 45 : 0);
+      const ka = ttMoveKey && (a.from * s * s + a.to === ttMoveKey) ? 50000 : 0;
+      const kb = ttMoveKey && (b.from * s * s + b.to === ttMoveKey) ? 50000 : 0;
+      const sa = ka + a.captures.length * 1000 + (a.promote ? 220 : 0) +
+        (mid - Math.abs(mid - colOf(a.to, s))) * 5 +
+        (altarsBonus && s === 8 && BLOOD_ALTARS.indexOf(a.to) !== -1 ? 45 : 0);
+      const sb = kb + b.captures.length * 1000 + (b.promote ? 220 : 0) +
+        (mid - Math.abs(mid - colOf(b.to, s))) * 5 +
+        (altarsBonus && s === 8 && BLOOD_ALTARS.indexOf(b.to) !== -1 ? 45 : 0);
       return sb - sa;
     });
   }
@@ -242,14 +465,15 @@
   let tt = new Map();
   let nodeCounter = 0;
 
-  function normalizeShield(s) {
+  function normalizeShield(s, maxLen) {
+    const cap = maxLen || 64;
     if (s === null || s === undefined) return -1;
     if (Array.isArray(s)) {
-      const cleaned = s.filter((x) => Number.isInteger(x) && x >= 0 && x < 64);
+      const cleaned = s.filter((x) => Number.isInteger(x) && x >= 0 && x < cap);
       if (!cleaned.length) return -1;
       return cleaned.length === 1 ? cleaned[0] : cleaned;
     }
-    return (Number.isInteger(s) && s >= 0 && s < 64) ? s : -1;
+    return (Number.isInteger(s) && s >= 0 && s < cap) ? s : -1;
   }
 
   function shieldKey(s) {
@@ -268,7 +492,7 @@
     return s === from ? -1 : s;
   }
 
-  /** Pure Blood Moon ability validator (shared by client, remote handler, and tests). */
+  /** Pure Blood Moon ability validator (strictly isolated to ruleset === 'bloodmoon'). */
   function validateAbility(board, ruleset, blood, shields, side, expectedTurn, kind, idx) {
     if (ruleset !== 'bloodmoon') return { ok: false, reason: 'not-bloodmoon' };
     if (side !== RED && side !== IVORY) return { ok: false, reason: 'bad-side' };
@@ -285,32 +509,27 @@
       if (curShield === idx) return { ok: false, reason: 'already-shielded' };
       return { ok: true };
     }
-    // kind === 'eclipse'
     if (charge < 3) return { ok: false, reason: 'insufficient-blood' };
     if (isKing(board[idx])) return { ok: false, reason: 'already-king' };
-    const r = rowOf(idx);
-    if ((side === RED && r > 3) || (side === IVORY && r < 4)) {
-      return { ok: false, reason: 'not-front-half' };
-    }
+    const r = rowOf(idx, 8);
+    if ((side === RED && r > 3) || (side === IVORY && r < 4)) return { ok: false, reason: 'not-front-half' };
     return { ok: true };
   }
 
-  function quiesce(board, side, alpha, beta, qDepth, altarsBonus, oppShield, ownShield) {
+  function quiesce(board, side, alpha, beta, qDepth, altarsBonus, oppShield, ownShield, rs) {
     nodeCounter++;
+    const sz = sizeFromBoard(board, rs);
     const oSh = oppShield === undefined ? -1 : oppShield;
     const mSh = ownShield === undefined ? -1 : ownShield;
-    const standPat = evaluate(board, altarsBonus) * side;
-    const moves = legalMoves(board, side, undefined, oSh);
+    const standPat = evaluate(board, altarsBonus, rs) * side;
+    const moves = legalMoves(board, side, undefined, oSh, rs);
     if (!moves.length) return -99000;
-    const isForcedCap = moves[0].captures.length > 0;
-    if (!isForcedCap || qDepth <= 0) return standPat;
+    if (!moves[0].captures.length || qDepth <= 0) return standPat;
 
     let best = -Infinity;
-    for (const m of orderMoves(moves, 0, altarsBonus)) {
-      // Opponent's shield (oSh) protects during this turn and expires when this move ends.
-      // Current mover's own shield (mSh) protects against the opponent's reply on the next ply.
+    for (const m of orderMoves(moves, 0, altarsBonus, sz)) {
       const nextOppShield = stripSquareFromShield(mSh, m.from);
-      const val = -quiesce(applyMove(board, m), opponent(side), -beta, -alpha, qDepth - 1, altarsBonus, nextOppShield, -1);
+      const val = -quiesce(applyMove(board, m), opponent(side), -beta, -alpha, qDepth - 1, altarsBonus, nextOppShield, -1, rs);
       if (val > best) best = val;
       if (val > alpha) alpha = val;
       if (alpha >= beta) break;
@@ -318,20 +537,21 @@
     return best;
   }
 
-  function negamax(board, side, depth, alpha, beta, ply, deadline, altarsBonus, oppShield, ownShield) {
+  function negamax(board, side, depth, alpha, beta, ply, deadline, altarsBonus, oppShield, ownShield, rs) {
     nodeCounter++;
+    const sz = sizeFromBoard(board, rs);
     const oSh = oppShield === undefined ? -1 : oppShield;
     const mSh = ownShield === undefined ? -1 : ownShield;
     if ((nodeCounter & 2047) === 0 && Date.now() > deadline) {
-      return evaluate(board, altarsBonus) * side;
+      return evaluate(board, altarsBonus, rs) * side;
     }
 
-    const moves = legalMoves(board, side, undefined, oSh);
+    const moves = legalMoves(board, side, undefined, oSh, rs);
     if (!moves.length) return -100000 + ply;
 
     const origAlpha = alpha;
     const sTag = (oSh !== -1 || mSh !== -1) ? ('|s:' + shieldKey(oSh) + ':' + shieldKey(mSh)) : '';
-    const key = positionKey(board, side) + sTag;
+    const key = rs.id + '|' + positionKey(board, side) + sTag;
     const hit = tt.get(key);
     let ttBest = 0;
     if (hit) {
@@ -345,21 +565,16 @@
 
     if (depth <= 0) {
       if (moves[0].captures.length > 0) {
-        return quiesce(board, side, alpha, beta, 3, altarsBonus, oSh, mSh);
+        return quiesce(board, side, alpha, beta, rs.flyingKing ? 2 : 3, altarsBonus, oSh, mSh, rs);
       }
-      return evaluate(board, altarsBonus) * side;
+      return evaluate(board, altarsBonus, rs) * side;
     }
 
-    let best = -Infinity;
-    let bestMoveKey = 0;
-    const ordered = orderMoves(moves, ttBest, altarsBonus);
-    for (const m of ordered) {
+    let best = -Infinity, bestMoveKey = 0;
+    for (const m of orderMoves(moves, ttBest, altarsBonus, sz)) {
       const nextOppShield = stripSquareFromShield(mSh, m.from);
-      const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -beta, -alpha, ply + 1, deadline, altarsBonus, nextOppShield, -1);
-      if (val > best) {
-        best = val;
-        bestMoveKey = m.from * 64 + m.to;
-      }
+      const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -beta, -alpha, ply + 1, deadline, altarsBonus, nextOppShield, -1, rs);
+      if (val > best) { best = val; bestMoveKey = m.from * sz * sz + m.to; }
       if (val > alpha) alpha = val;
       if (alpha >= beta) break;
     }
@@ -369,97 +584,94 @@
     return best;
   }
 
-  /** Choose a move for `side`. level: 'easy' | 'medium' | 'hard' | 'hint'.
-      Options: { shielded, ownShielded, altarsBonus, budgetMs } */
+  // 6-tier calibrated AI ladder (+ legacy 'hard' & 'hint' aliases)
+  const AI_LEVELS = {
+    beginner:     { maxDepth: 1, budget: 80,   noise: 95 },
+    easy:         { maxDepth: 2, budget: 140,  noise: 48 },
+    intermediate: { maxDepth: 4, budget: 300,  noise: 18 },
+    medium:       { maxDepth: 5, budget: 420,  noise: 12 },
+    advanced:     { maxDepth: 6, budget: 650,  noise: 5  },
+    expert:       { maxDepth: 7, budget: 950,  noise: 0  },
+    hard:         { maxDepth: 8, budget: 1100, noise: 0  },
+    master:       { maxDepth: 9, budget: 1500, noise: 0  },
+    hint:         { maxDepth: 6, budget: 550,  noise: 0  },
+  };
+
+  /** Choose a move for `side`. Options: { shielded, ownShielded, altarsBonus, budgetMs, ruleset } */
   function bestMove(board, side, level, opts) {
     const o = opts || {};
-    const oppShield = normalizeShield(o.shielded);
-    const ownShield = normalizeShield(o.ownShielded);
+    const rs = getRuleset(o.ruleset);
+    const sz = sizeFromBoard(board, rs);
+    const oppShield = normalizeShield(o.shielded, board.length);
+    const ownShield = normalizeShield(o.ownShielded, board.length);
     const altarsBonus = !!o.altarsBonus;
-    tt = new Map();
-    nodeCounter = 0;
+    tt = new Map(); nodeCounter = 0;
 
-    const cfg = {
-      easy:   { maxDepth: 2, budget: 140, noise: 48 },
-      medium: { maxDepth: 5, budget: 420, noise: 12 },
-      hard:   { maxDepth: 8, budget: 1100, noise: 0 },
-      hint:   { maxDepth: 7, budget: 650, noise: 0 },
-    }[level] || { maxDepth: 5, budget: 420, noise: 12 };
-
+    const cfg = AI_LEVELS[level] || AI_LEVELS.medium;
     const budget = typeof o.budgetMs === 'number' ? o.budgetMs : cfg.budget;
-    const rootMoves = orderMoves(legalMoves(board, side, undefined, oppShield), 0, altarsBonus);
+    const rootMoves = orderMoves(legalMoves(board, side, undefined, oppShield, rs), 0, altarsBonus, sz);
     if (!rootMoves.length) return null;
 
     if (rootMoves.length === 1) {
-      return {
-        move: rootMoves[0],
-        score: evaluate(applyMove(board, rootMoves[0]), altarsBonus) * side,
-        redScore: evaluate(applyMove(board, rootMoves[0]), altarsBonus),
-        depth: 1,
-        nodes: 1,
-      };
+      const sc = evaluate(applyMove(board, rootMoves[0]), altarsBonus, rs);
+      return { move: rootMoves[0], score: sc * side, redScore: sc, depth: 1, nodes: 1, candidates: [{ move: rootMoves[0], score: sc * side }] };
     }
 
-    const start = Date.now();
-    const deadline = start + budget;
+    const start = Date.now(), deadline = start + budget;
     let best = rootMoves[0], bestScore = -Infinity, completedDepth = 0;
-    let ordered = rootMoves;
+    let ordered = rootMoves, lastCandidates = [];
 
     for (let depth = 1; depth <= cfg.maxDepth; depth++) {
-      let alpha = -Infinity;
-      let currentBest = null, currentScore = -Infinity;
+      let alpha = -Infinity, currentBest = null, currentScore = -Infinity;
       const scored = [];
       let aborted = false;
 
       for (const m of ordered) {
         if (Date.now() > deadline && depth > 1) { aborted = true; break; }
-        // Root oppShield applies to `side`'s current move and expires afterward.
-        // Root ownShield protects `side`'s piece against the opponent's immediate reply at ply 1.
         const nextOppShield = stripSquareFromShield(ownShield, m.from);
-        const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -Infinity, -alpha, 1, deadline, altarsBonus, nextOppShield, -1);
+        const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -Infinity, -alpha, 1, deadline, altarsBonus, nextOppShield, -1, rs);
         scored.push({ move: m, score: val });
         if (val > currentScore) { currentScore = val; currentBest = m; }
         if (val > alpha) alpha = val;
       }
 
       if (!aborted && currentBest) {
-        best = currentBest;
-        bestScore = currentScore;
-        completedDepth = depth;
         scored.sort((a, b) => b.score - a.score);
+        lastCandidates = scored.slice(0, 5);
+        best = scored[0].move; bestScore = scored[0].score;
+        completedDepth = depth;
         ordered = scored.map((x) => x.move);
         if (cfg.noise > 0) {
           const top = scored.filter((x) => x.score >= bestScore - cfg.noise);
           const pick = top[Math.floor(Math.random() * top.length)];
-          best = pick.move;
-          bestScore = pick.score;
+          best = pick.move; bestScore = pick.score;
         }
       }
       if (aborted || Date.now() >= deadline) break;
     }
 
-    return {
-      move: best,
-      score: bestScore,
-      redScore: bestScore * side,
-      depth: completedDepth,
-      nodes: nodeCounter,
-    };
+    return { move: best, score: bestScore, redScore: bestScore * side, depth: completedDepth, nodes: nodeCounter, candidates: lastCandidates };
   }
 
-  /** Fast static red-perspective evaluation in centipawn-like units. */
-  function quickEval(board, side) {
-    const score = evaluate(board, false);
-    // Small bonus for side to move having more legal captures or mobility
-    const rMoves = side === RED ? legalMoves(board, RED).length : 0;
-    const iMoves = side === IVORY ? legalMoves(board, IVORY).length : 0;
+  /** Fast static evaluation from RED's perspective (respects ruleset & board size). */
+  function quickEval(board, side, rulesetId) {
+    const rs = getRuleset(rulesetId);
+    const score = evaluate(board, rs.id === 'bloodmoon', rs);
+    const rMoves = side === RED ? legalMoves(board, RED, undefined, -1, rs).length : 0;
+    const iMoves = side === IVORY ? legalMoves(board, IVORY, undefined, -1, rs).length : 0;
     return score + (rMoves - iMoves) * 1.5;
   }
 
+  /** Grounded square notation for any board size (8x8: a1..h8, 10x10: a1..j10). */
+  function sqLabel(idx, sz) {
+    const s = sz || 8;
+    return String.fromCharCode(97 + colOf(idx, s)) + (s - rowOf(idx, s));
+  }
+
   const api = {
-    RED, IVORY, SIZE, BLOOD_ALTARS,
-    initialBoard, legalMoves, applyMove, countPieces, positionKey,
-    evaluate, quickEval, bestMove, validateAbility,
+    RED, IVORY, SIZE, BLOOD_ALTARS, RULESETS, RULESET_LIST, AI_LEVELS,
+    getRuleset, initialBoard, legalMoves, chainsFrom, applyMove, countPieces, positionKey,
+    evaluate, quickEval, bestMove, validateAbility, sqLabel,
     rowOf, colOf, sideOf, isKing, opponent, playable,
   };
 
