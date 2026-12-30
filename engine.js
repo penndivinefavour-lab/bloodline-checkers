@@ -242,17 +242,75 @@
   let tt = new Map();
   let nodeCounter = 0;
 
-  function quiesce(board, side, alpha, beta, qDepth, altarsBonus) {
+  function normalizeShield(s) {
+    if (s === null || s === undefined) return -1;
+    if (Array.isArray(s)) {
+      const cleaned = s.filter((x) => Number.isInteger(x) && x >= 0 && x < 64);
+      if (!cleaned.length) return -1;
+      return cleaned.length === 1 ? cleaned[0] : cleaned;
+    }
+    return (Number.isInteger(s) && s >= 0 && s < 64) ? s : -1;
+  }
+
+  function shieldKey(s) {
+    if (s === -1) return '-';
+    if (Array.isArray(s)) return s.slice().sort((a, b) => a - b).join(',');
+    return String(s);
+  }
+
+  function stripSquareFromShield(s, from) {
+    if (s === -1) return -1;
+    if (Array.isArray(s)) {
+      const next = s.filter((x) => x !== from);
+      if (!next.length) return -1;
+      return next.length === 1 ? next[0] : next;
+    }
+    return s === from ? -1 : s;
+  }
+
+  /** Pure Blood Moon ability validator (shared by client, remote handler, and tests). */
+  function validateAbility(board, ruleset, blood, shields, side, expectedTurn, kind, idx) {
+    if (ruleset !== 'bloodmoon') return { ok: false, reason: 'not-bloodmoon' };
+    if (side !== RED && side !== IVORY) return { ok: false, reason: 'bad-side' };
+    if (side !== expectedTurn) return { ok: false, reason: 'wrong-turn' };
+    if (kind !== 'shield' && kind !== 'eclipse') return { ok: false, reason: 'bad-kind' };
+    if (!Number.isInteger(idx) || idx < 0 || idx >= 64) return { ok: false, reason: 'bad-index' };
+    if (!board || !board[idx]) return { ok: false, reason: 'empty-square' };
+    if (sideOf(board[idx]) !== side) return { ok: false, reason: 'not-owner' };
+    const bk = side === RED ? 'red' : 'ivory';
+    const charge = (blood && typeof blood[bk] === 'number') ? blood[bk] : 0;
+    const curShield = (shields && typeof shields[bk] === 'number') ? shields[bk] : -1;
+    if (kind === 'shield') {
+      if (charge < 1) return { ok: false, reason: 'insufficient-blood' };
+      if (curShield === idx) return { ok: false, reason: 'already-shielded' };
+      return { ok: true };
+    }
+    // kind === 'eclipse'
+    if (charge < 3) return { ok: false, reason: 'insufficient-blood' };
+    if (isKing(board[idx])) return { ok: false, reason: 'already-king' };
+    const r = rowOf(idx);
+    if ((side === RED && r > 3) || (side === IVORY && r < 4)) {
+      return { ok: false, reason: 'not-front-half' };
+    }
+    return { ok: true };
+  }
+
+  function quiesce(board, side, alpha, beta, qDepth, altarsBonus, oppShield, ownShield) {
     nodeCounter++;
+    const oSh = oppShield === undefined ? -1 : oppShield;
+    const mSh = ownShield === undefined ? -1 : ownShield;
     const standPat = evaluate(board, altarsBonus) * side;
-    const moves = legalMoves(board, side);
+    const moves = legalMoves(board, side, undefined, oSh);
     if (!moves.length) return -99000;
     const isForcedCap = moves[0].captures.length > 0;
     if (!isForcedCap || qDepth <= 0) return standPat;
 
     let best = -Infinity;
     for (const m of orderMoves(moves, 0, altarsBonus)) {
-      const val = -quiesce(applyMove(board, m), opponent(side), -beta, -alpha, qDepth - 1, altarsBonus);
+      // Opponent's shield (oSh) protects during this turn and expires when this move ends.
+      // Current mover's own shield (mSh) protects against the opponent's reply on the next ply.
+      const nextOppShield = stripSquareFromShield(mSh, m.from);
+      const val = -quiesce(applyMove(board, m), opponent(side), -beta, -alpha, qDepth - 1, altarsBonus, nextOppShield, -1);
       if (val > best) best = val;
       if (val > alpha) alpha = val;
       if (alpha >= beta) break;
@@ -260,17 +318,20 @@
     return best;
   }
 
-  function negamax(board, side, depth, alpha, beta, ply, deadline, altarsBonus) {
+  function negamax(board, side, depth, alpha, beta, ply, deadline, altarsBonus, oppShield, ownShield) {
     nodeCounter++;
+    const oSh = oppShield === undefined ? -1 : oppShield;
+    const mSh = ownShield === undefined ? -1 : ownShield;
     if ((nodeCounter & 2047) === 0 && Date.now() > deadline) {
       return evaluate(board, altarsBonus) * side;
     }
 
-    const moves = legalMoves(board, side);
+    const moves = legalMoves(board, side, undefined, oSh);
     if (!moves.length) return -100000 + ply;
 
     const origAlpha = alpha;
-    const key = positionKey(board, side);
+    const sTag = (oSh !== -1 || mSh !== -1) ? ('|s:' + shieldKey(oSh) + ':' + shieldKey(mSh)) : '';
+    const key = positionKey(board, side) + sTag;
     const hit = tt.get(key);
     let ttBest = 0;
     if (hit) {
@@ -284,7 +345,7 @@
 
     if (depth <= 0) {
       if (moves[0].captures.length > 0) {
-        return quiesce(board, side, alpha, beta, 3, altarsBonus);
+        return quiesce(board, side, alpha, beta, 3, altarsBonus, oSh, mSh);
       }
       return evaluate(board, altarsBonus) * side;
     }
@@ -293,7 +354,8 @@
     let bestMoveKey = 0;
     const ordered = orderMoves(moves, ttBest, altarsBonus);
     for (const m of ordered) {
-      const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -beta, -alpha, ply + 1, deadline, altarsBonus);
+      const nextOppShield = stripSquareFromShield(mSh, m.from);
+      const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -beta, -alpha, ply + 1, deadline, altarsBonus, nextOppShield, -1);
       if (val > best) {
         best = val;
         bestMoveKey = m.from * 64 + m.to;
@@ -308,10 +370,11 @@
   }
 
   /** Choose a move for `side`. level: 'easy' | 'medium' | 'hard' | 'hint'.
-      Options: { shielded, altarsBonus, budgetMs } */
+      Options: { shielded, ownShielded, altarsBonus, budgetMs } */
   function bestMove(board, side, level, opts) {
     const o = opts || {};
-    const shielded = o.shielded;
+    const oppShield = normalizeShield(o.shielded);
+    const ownShield = normalizeShield(o.ownShielded);
     const altarsBonus = !!o.altarsBonus;
     tt = new Map();
     nodeCounter = 0;
@@ -324,7 +387,7 @@
     }[level] || { maxDepth: 5, budget: 420, noise: 12 };
 
     const budget = typeof o.budgetMs === 'number' ? o.budgetMs : cfg.budget;
-    const rootMoves = orderMoves(legalMoves(board, side, undefined, shielded), 0, altarsBonus);
+    const rootMoves = orderMoves(legalMoves(board, side, undefined, oppShield), 0, altarsBonus);
     if (!rootMoves.length) return null;
 
     if (rootMoves.length === 1) {
@@ -350,8 +413,10 @@
 
       for (const m of ordered) {
         if (Date.now() > deadline && depth > 1) { aborted = true; break; }
-        // First ply respects active shields; deeper plies assume shields expire next turn.
-        const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -Infinity, -alpha, 1, deadline, altarsBonus);
+        // Root oppShield applies to `side`'s current move and expires afterward.
+        // Root ownShield protects `side`'s piece against the opponent's immediate reply at ply 1.
+        const nextOppShield = stripSquareFromShield(ownShield, m.from);
+        const val = -negamax(applyMove(board, m), opponent(side), depth - 1, -Infinity, -alpha, 1, deadline, altarsBonus, nextOppShield, -1);
         scored.push({ move: m, score: val });
         if (val > currentScore) { currentScore = val; currentBest = m; }
         if (val > alpha) alpha = val;
@@ -394,7 +459,7 @@
   const api = {
     RED, IVORY, SIZE, BLOOD_ALTARS,
     initialBoard, legalMoves, applyMove, countPieces, positionKey,
-    evaluate, quickEval, bestMove,
+    evaluate, quickEval, bestMove, validateAbility,
     rowOf, colOf, sideOf, isKing, opponent, playable,
   };
 

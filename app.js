@@ -847,7 +847,11 @@
 
   let worker = null, workerBroken = false;
   function requestWorker(action, side, lv) {
-    const id = ++requestId, opts = { shielded: activeShieldedFor(side), altarsBonus: ruleset === 'bloodmoon' };
+    const id = ++requestId, opts = {
+      shielded: activeShieldedFor(side),
+      ownShielded: ruleset === 'bloodmoon' ? shields[bloodKey(side)] : -1,
+      altarsBonus: ruleset === 'bloodmoon',
+    };
     if (!worker && !workerBroken) {
       try {
         worker = new Worker('worker.js');
