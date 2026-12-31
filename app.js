@@ -527,9 +527,14 @@
       btn.className = 'level-card' + (unlocked ? '' : ' locked');
       const stars = [1, 2, 3].map((n) => '<span class="' + (n <= earned ? 'lit' : '') + '">★</span>').join('');
       const lvlIco = !unlocked ? svgIco('lock') : svgIco(lvl.ruleset === 'bloodmoon' ? 'bloodmoon' : (lvl.timer ? 'blitz' : (lvl.tier === 'hard' ? 'crown' : (lvl.tier === 'medium' ? 'levels' : 'classic'))), lvl.ruleset === 'bloodmoon' ? 'blood' : 'gold');
+      const lvlSub = lvl.ruleset === 'bloodmoon' ? 'Blood Moon'
+        : (lvl.timer ? 'Blitz ' + lvl.timer + 's'
+        : (lvl.ruleset === 'brazilian' ? 'Brazilian · Flying Kings'
+        : (lvl.ruleset === 'russian' ? 'Russian · Mid-chain Crown'
+        : (lvl.ruleset === 'international' ? 'Intl 10×10 · Flying' : 'English'))));
       btn.innerHTML = '<div class="lc-icon-box">' + lvlIco + '</div>' +
         '<div class="lc-info"><strong>' + lvl.name + '</strong><small>' +
-        (lvl.ruleset === 'bloodmoon' ? 'Blood Moon' : (lvl.timer ? 'Blitz ' + lvl.timer + 's' : 'Classic')) +
+        lvlSub +
         ' · +' + lvl.rewardCoins + ' ' + svgIco('coin', 'sm gold') + (lvl.rewardHints ? ' +' + lvl.rewardHints + ' ' + svgIco('hint', 'sm blood') : '') + '</small></div>' +
         '<div class="lc-stars">' + stars + '</div>';
       btn.addEventListener('click', () => {

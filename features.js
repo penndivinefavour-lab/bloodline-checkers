@@ -8,10 +8,10 @@
   const TOURNEY_KEY = 'bloodline-local-tourney-v7';
 
   const PLAY_CLASSES = [
-    { id: 'classic',       name: 'English',       icon: '♟', desc: '8×8 · Short kings', timer: 0, ruleset: 'english' },
     { id: 'brazilian',     name: 'Brazilian',     icon: '🇧🇷', desc: '8×8 · Flying kings · Max cap', timer: 0, ruleset: 'brazilian' },
-    { id: 'russian',       name: 'Russian',       icon: '🇷🇺', desc: '8×8 · Mid-chain crown', timer: 0, ruleset: 'russian' },
+    { id: 'russian',       name: 'Russian',       icon: '🇷🇺', desc: '8×8 · Flying kings · Mid-chain', timer: 0, ruleset: 'russian' },
     { id: 'international', name: 'Intl 10×10',    icon: '🌐', desc: '10×10 · 20 pieces · Flying king', timer: 0, ruleset: 'international' },
+    { id: 'classic',       name: 'English',       icon: '♟', desc: '8×8 · Short kings', timer: 0, ruleset: 'english' },
     { id: 'italian',       name: 'Italian',       icon: '🇮🇹', desc: '8×8 · Short kings · Men can’t take kings', timer: 0, ruleset: 'italian' },
     { id: 'portuguese',    name: 'Portuguese',    icon: '🇵🇹', desc: '8×8 · Flying kings · Max, then kings', timer: 0, ruleset: 'portuguese' },
     { id: 'turkish',       name: 'Turkish',       icon: '🇹🇷', desc: '8×8 all squares · 16 pieces · Orthogonal', timer: 0, ruleset: 'turkish' },
@@ -61,25 +61,26 @@
     { id: 'champion', name: 'Champion', minXp: 3200, color: '#e63b57' },
   ];
 
-  /* 15 Crystal-Clear Levels grouped into EASY (1-5), MEDIUM (6-10), HARD (11-15) */
+  /* 15 Crystal-Clear Levels grouped into EASY (1-5), MEDIUM (6-10), HARD (11-15)
+     Flying-king variants (Brazilian, Russian, International 10×10) lead every tier alongside Blood Moon & Blitz. */
   const CAMPAIGN_LEVELS = [
-    { id: 1,  tier: 'easy',   stage: 1, name: 'Easy 1',   difficulty: 'easy',   ruleset: 'classic',   timer: 0,  rewardCoins: 35, rewardHints: 1, icon: '♟' },
-    { id: 2,  tier: 'easy',   stage: 2, name: 'Easy 2',   difficulty: 'easy',   ruleset: 'classic',   timer: 0,  rewardCoins: 40, rewardHints: 0, icon: '♟' },
-    { id: 3,  tier: 'easy',   stage: 3, name: 'Easy 3',   difficulty: 'easy',   ruleset: 'bloodmoon', timer: 0,  rewardCoins: 50, rewardHints: 1, icon: '◐' },
-    { id: 4,  tier: 'easy',   stage: 4, name: 'Easy 4',   difficulty: 'easy',   ruleset: 'blitz',     timer: 60, rewardCoins: 55, rewardHints: 0, icon: '⚡' },
-    { id: 5,  tier: 'easy',   stage: 5, name: 'Easy 5',   difficulty: 'easy',   ruleset: 'classic',   timer: 0,  rewardCoins: 70, rewardHints: 1, icon: '★' },
+    { id: 1,  tier: 'easy',   stage: 1, name: 'Easy 1',   difficulty: 'easy',   ruleset: 'brazilian',     timer: 0,  rewardCoins: 35, rewardHints: 1, icon: '♟' },
+    { id: 2,  tier: 'easy',   stage: 2, name: 'Easy 2',   difficulty: 'easy',   ruleset: 'russian',       timer: 0,  rewardCoins: 40, rewardHints: 0, icon: '♟' },
+    { id: 3,  tier: 'easy',   stage: 3, name: 'Easy 3',   difficulty: 'easy',   ruleset: 'bloodmoon',     timer: 0,  rewardCoins: 50, rewardHints: 1, icon: '◐' },
+    { id: 4,  tier: 'easy',   stage: 4, name: 'Easy 4',   difficulty: 'easy',   ruleset: 'blitz',         timer: 60, rewardCoins: 55, rewardHints: 0, icon: '⚡' },
+    { id: 5,  tier: 'easy',   stage: 5, name: 'Easy 5',   difficulty: 'easy',   ruleset: 'brazilian',     timer: 0,  rewardCoins: 70, rewardHints: 1, icon: '★' },
 
-    { id: 6,  tier: 'medium', stage: 1, name: 'Medium 1', difficulty: 'medium', ruleset: 'classic',   timer: 0,  rewardCoins: 65, rewardHints: 1, icon: '⚔' },
-    { id: 7,  tier: 'medium', stage: 2, name: 'Medium 2', difficulty: 'medium', ruleset: 'bloodmoon', timer: 0,  rewardCoins: 75, rewardHints: 0, icon: '◐' },
-    { id: 8,  tier: 'medium', stage: 3, name: 'Medium 3', difficulty: 'medium', ruleset: 'blitz',     timer: 45, rewardCoins: 85, rewardHints: 1, icon: '⚡' },
-    { id: 9,  tier: 'medium', stage: 4, name: 'Medium 4', difficulty: 'medium', ruleset: 'classic',   timer: 0,  rewardCoins: 95, rewardHints: 0, icon: '⚔' },
-    { id: 10, tier: 'medium', stage: 5, name: 'Medium 5', difficulty: 'medium', ruleset: 'bloodmoon', timer: 45, rewardCoins: 115, rewardHints: 2, icon: '★' },
+    { id: 6,  tier: 'medium', stage: 1, name: 'Medium 1', difficulty: 'medium', ruleset: 'brazilian',     timer: 0,  rewardCoins: 65, rewardHints: 1, icon: '⚔' },
+    { id: 7,  tier: 'medium', stage: 2, name: 'Medium 2', difficulty: 'medium', ruleset: 'bloodmoon',     timer: 0,  rewardCoins: 75, rewardHints: 0, icon: '◐' },
+    { id: 8,  tier: 'medium', stage: 3, name: 'Medium 3', difficulty: 'medium', ruleset: 'blitz',         timer: 45, rewardCoins: 85, rewardHints: 1, icon: '⚡' },
+    { id: 9,  tier: 'medium', stage: 4, name: 'Medium 4', difficulty: 'medium', ruleset: 'international', timer: 0,  rewardCoins: 95, rewardHints: 0, icon: '🌐' },
+    { id: 10, tier: 'medium', stage: 5, name: 'Medium 5', difficulty: 'medium', ruleset: 'bloodmoon',     timer: 45, rewardCoins: 115, rewardHints: 2, icon: '★' },
 
-    { id: 11, tier: 'hard',   stage: 1, name: 'Hard 1',   difficulty: 'hard',   ruleset: 'classic',   timer: 0,  rewardCoins: 110, rewardHints: 1, icon: '👑' },
-    { id: 12, tier: 'hard',   stage: 2, name: 'Hard 2',   difficulty: 'hard',   ruleset: 'bloodmoon', timer: 0,  rewardCoins: 125, rewardHints: 1, icon: '◐' },
-    { id: 13, tier: 'hard',   stage: 3, name: 'Hard 3',   difficulty: 'hard',   ruleset: 'blitz',     timer: 45, rewardCoins: 140, rewardHints: 1, icon: '⚡' },
-    { id: 14, tier: 'hard',   stage: 4, name: 'Hard 4',   difficulty: 'hard',   ruleset: 'classic',   timer: 30, rewardCoins: 160, rewardHints: 2, icon: '🔥' },
-    { id: 15, tier: 'hard',   stage: 5, name: 'Hard 5',   difficulty: 'hard',   ruleset: 'bloodmoon', timer: 45, rewardCoins: 220, rewardHints: 3, icon: '♛' },
+    { id: 11, tier: 'hard',   stage: 1, name: 'Hard 1',   difficulty: 'hard',   ruleset: 'russian',       timer: 0,  rewardCoins: 110, rewardHints: 1, icon: '👑' },
+    { id: 12, tier: 'hard',   stage: 2, name: 'Hard 2',   difficulty: 'hard',   ruleset: 'bloodmoon',     timer: 0,  rewardCoins: 125, rewardHints: 1, icon: '◐' },
+    { id: 13, tier: 'hard',   stage: 3, name: 'Hard 3',   difficulty: 'hard',   ruleset: 'blitz',         timer: 45, rewardCoins: 140, rewardHints: 1, icon: '⚡' },
+    { id: 14, tier: 'hard',   stage: 4, name: 'Hard 4',   difficulty: 'hard',   ruleset: 'international', timer: 30, rewardCoins: 160, rewardHints: 2, icon: '🔥' },
+    { id: 15, tier: 'hard',   stage: 5, name: 'Hard 5',   difficulty: 'hard',   ruleset: 'bloodmoon',     timer: 45, rewardCoins: 220, rewardHints: 3, icon: '♛' },
   ];
 
   const DAILY_REWARDS = [
@@ -149,8 +150,9 @@
       pieceStyle: 'resin',
       unlockedSkins: ['walnut-maple', 'minimal-mono'],
       unlockedPieces: ['resin', 'crimson', 'ceramic'],
-      playClass: 'classic',
-      ruleset: 'english',
+      playClass: 'brazilian',
+      ruleset: 'brazilian',
+      v72FlyingDefault: true,
       graphicsQuality: 'cinematic',
       board3D: false,
       evalBarOn: true,
@@ -201,6 +203,14 @@
           RATED_VARIANTS.forEach((id) => { if (typeof p.ratingsByVariant[id] !== 'number') p.ratingsByVariant[id] = id === 'english' ? (p.elo || 1000) : 1000; });
         }
         if (typeof p.countryCode !== 'string') p.countryCode = '';
+        // One-time upgrade so players who never left the old default get Flying Kings & backward man capture immediately
+        if (!parsed.v72FlyingDefault) {
+          if (!parsed.ruleset || parsed.ruleset === 'english' || parsed.playClass === 'classic') {
+            p.playClass = 'brazilian';
+            p.ruleset = 'brazilian';
+          }
+          p.v72FlyingDefault = true;
+        }
         if (p.unlockedSkins.indexOf('minimal-mono') === -1) p.unlockedSkins.push('minimal-mono');
         if (p.unlockedPieces.indexOf('ceramic') === -1) p.unlockedPieces.push('ceramic');
         if (typeof p.xp !== 'number') p.xp = (p.wins * 45) + (p.solvedPuzzles.length * 15) + (p.doneLessons.length * 25);

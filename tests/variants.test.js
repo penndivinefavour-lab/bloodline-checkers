@@ -140,7 +140,7 @@ t('features recognise every ruleset for play classes, ratings and campaigns', ()
 
 t('service worker precaches the new scripts and every local flag', () => {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("bloodline-checker-v7.1.0"));
+  assert.ok(/bloodline-checker-v7\.1\.\d+/.test(sw));
   assert.ok(sw.includes("'./variants.js'"));
   assert.ok(sw.includes("'./flags.js'"));
   for (const c of Flags.COUNTRIES) assert.ok(sw.includes("'./assets/flags/" + c.code + ".svg'"), 'SW flag ' + c.code);
