@@ -771,14 +771,9 @@
   }
 
   function openAuthModal() {
-    const configured = SB && SB.isConfigured();
-    $('authNotConfiguredNote').hidden = configured;
     $('authSignedInBox').hidden = !currentUser;
     $('authFormBox').hidden = !!currentUser;
     if (currentUser) $('authUserEmail').textContent = currentUser.email || 'Signed-in player';
-    const c = SB ? SB.getConfig() : { url: '', anonKey: '' };
-    $('sbUrlInput').value = c.url || '';
-    $('sbKeyInput').value = c.anonKey || '';
     $('authMsg').textContent = '';
     $('authModal').hidden = false;
   }
@@ -808,6 +803,11 @@
       $('accountNameLabel').textContent = profile.name || currentUser.email || 'Player';
       $('accountEmailLabel').textContent = 'Synced · ' + (currentUser.email || '');
       mergeCloudProfile().catch(() => {});
+      if (!window.__blHeartbeat) {
+        window.__blHeartbeat = setInterval(() => {
+          if (currentUser && !document.hidden && SB && SB.isConfigured()) SB.syncProfile(profile).catch(() => {});
+        }, 60000);
+      }
     }
     // Check live announcements & remote updates silently
     const [ann, upd] = await Promise.all([SB.fetchAnnouncement(), SB.checkForUpdate()]);
@@ -1935,30 +1935,73 @@
     if (replayTimer) { clearInterval(replayTimer); replayTimer = null; $('repPlay').click(); }
   });
 
-  // Supabase Auth & Updates wiring
-  $('sbSaveBtn').addEventListener('click', () => {
-    SB.saveConfig($('sbUrlInput').value, $('sbKeyInput').value);
-    $('authMsg').textContent = SB.isConfigured() ? 'Supabase connected! You can now sign in.' : 'Enter a valid https:// URL and anon key.';
-    $('authNotConfiguredNote').hidden = SB.isConfigured();
-    initSupabase();
-  });
-  $('googleAuthBtn').addEventListener('click', () => {
-    if (!SB.isConfigured()) { $('authMsg').textContent = 'Add your Supabase keys first above.'; return; }
+  // Clean Player Auth (Google + Email/Password + Guest) & APK download tracking
+  let authMode = 'signin';
+  const setAuthMode = (m) => {
+    authMode = m === 'signup' ? 'signup' : 'signin';
+    $('authTabSignIn')?.classList.toggle('active', authMode === 'signin');
+    $('authTabSignUp')?.classList.toggle('active', authMode === 'signup');
+    if ($('authSubmitBtn')) $('authSubmitBtn').textContent = authMode === 'signup' ? 'Create Account' : 'Sign In';
+    if ($('authPassInput')) $('authPassInput').setAttribute('autocomplete', authMode === 'signup' ? 'new-password' : 'current-password');
+    if ($('authMsg')) $('authMsg').textContent = '';
+  };
+  $('authTabSignIn')?.addEventListener('click', () => setAuthMode('signin'));
+  $('authTabSignUp')?.addEventListener('click', () => setAuthMode('signup'));
+  $('googleAuthBtn')?.addEventListener('click', () => {
+    if (!SB || !SB.isConfigured()) {
+      $('authMsg').textContent = 'Google Sign-In is being activated — tap Continue as Guest to play now.';
+      return;
+    }
     window.location.href = SB.getGoogleOAuthUrl();
   });
-  $('sendOtpBtn').addEventListener('click', async () => {
-    const email = $('authEmailInput').value.trim(); if (!email) return;
-    try { await SB.sendEmailOtp(email); $('otpVerifyRow').hidden = false; $('authMsg').textContent = 'Check your email for the 6-digit code!'; }
-    catch (err) { $('authMsg').textContent = err.message; }
+  $('authEmailForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!SB || !SB.isConfigured()) {
+      $('authMsg').textContent = 'Accounts are being activated — tap Continue as Guest to play now.';
+      return;
+    }
+    const email = $('authEmailInput').value.trim();
+    const pass = $('authPassInput').value;
+    if (!email || !pass || pass.length < 6) {
+      $('authMsg').textContent = 'Enter a valid email and a password of at least 6 characters.';
+      return;
+    }
+    const btn = $('authSubmitBtn');
+    btn.disabled = true;
+    try {
+      if (authMode === 'signup') {
+        const res = await SB.signUpWithEmail(email, pass, profile.name);
+        if (res.needsConfirm) {
+          $('authMsg').textContent = 'Account created! Check your email to confirm, then sign in.';
+        } else {
+          currentUser = res.user;
+          $('authModal').hidden = true;
+          showToast('Account created & signed in!');
+          await SB.syncProfile(profile).catch(() => {});
+          renderHome(); renderSettings();
+        }
+      } else {
+        currentUser = await SB.signInWithEmail(email, pass);
+        $('authModal').hidden = true;
+        showToast('Signed in & synced!');
+        await mergeCloudProfile().catch(() => {});
+        renderHome(); renderSettings();
+      }
+    } catch (err) {
+      $('authMsg').textContent = (err && err.message) || 'Sign-in failed. Please check your details.';
+    } finally {
+      btn.disabled = false;
+    }
   });
-  $('verifyOtpBtn').addEventListener('click', async () => {
-    try { currentUser = await SB.verifyEmailOtp($('authEmailInput').value.trim(), $('authOtpInput').value.trim()); $('authModal').hidden = true; showToast('Signed in & synced!'); await SB.syncProfile(profile); renderHome(); renderSettings(); }
-    catch (err) { $('authMsg').textContent = err.message; }
+  document.querySelectorAll('.btn-apk').forEach((el) => {
+    el.addEventListener('click', () => {
+      if (SB && SB.recordApkDownload) SB.recordApkDownload(el.id || 'web-cta').catch(() => {});
+    });
   });
   $('syncNowBtn').addEventListener('click', async () => { try { await SB.syncProfile(profile); showToast('Progress synced!'); } catch (e) { showToast('Sync failed: ' + e.message); } });
   $('signOutBtn').addEventListener('click', async () => { await SB.signOut(); currentUser = null; $('authModal').hidden = true; showToast('Signed out.'); renderHome(); renderSettings(); });
   $('checkUpdateBtn').addEventListener('click', async () => {
-    if (!SB.isConfigured()) { showToast('App is v' + SB.APP_VERSION + ' (connect Supabase for remote updates).'); return; }
+    if (!SB || !SB.isConfigured()) { showToast('You’re on Bloodline Checker v' + (SB ? SB.APP_VERSION : '7.1.0') + '!'); return; }
     const u = await SB.checkForUpdate();
     if (u) { $('updateVersion').textContent = 'v' + u.version; $('updateNotes').textContent = u.notes; $('updateModal').hidden = false; }
     else showToast('You’re on the latest version (v' + SB.APP_VERSION + ')!');

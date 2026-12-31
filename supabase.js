@@ -82,31 +82,87 @@
     return { data, headers: res.headers };
   }
 
-  /* ---------- Auth: Email OTP / Magic Link & Google OAuth ---------- */
-  async function sendEmailOtp(email) {
-    await req('/auth/v1/otp', {
+  /* ---------- Auth: Google OAuth & Email/Password ---------- */
+  async function signUpWithEmail(email, password, displayName) {
+    const { data } = await req('/auth/v1/signup', {
       method: 'POST',
-      body: JSON.stringify({ email: String(email || '').trim(), create_user: true, options: { emailRedirectTo: AUTH_REDIRECT() } }),
+      body: JSON.stringify({
+        email: String(email || '').trim(),
+        password: String(password || ''),
+        data: { display_name: String(displayName || '').trim().slice(0, 24) || undefined },
+        gotrue_meta_security: {},
+      }),
     });
-    return true;
+    if (data && data.access_token) {
+      saveSession({ access_token: data.access_token, refresh_token: data.refresh_token, user: data.user, expires_at: Date.now() + ((data.expires_in || 3600) * 1000) });
+      return { user: data.user, needsConfirm: false };
+    }
+    return { user: (data && data.user) || null, needsConfirm: true };
   }
 
-  async function verifyEmailOtp(email, token) {
-    const { data } = await req('/auth/v1/verify', {
+  async function signInWithEmail(email, password) {
+    const { data } = await req('/auth/v1/token?grant_type=password', {
       method: 'POST',
-      body: JSON.stringify({ email: String(email || '').trim(), token: String(token || '').trim(), type: 'email' }),
+      body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') }),
     });
     if (data && data.access_token) {
       saveSession({ access_token: data.access_token, refresh_token: data.refresh_token, user: data.user, expires_at: Date.now() + ((data.expires_in || 3600) * 1000) });
       return data.user;
     }
-    throw new Error('Invalid code');
+    throw new Error('Invalid email or password.');
+  }
+
+  async function sendPasswordReset(email) {
+    await req('/auth/v1/recover', {
+      method: 'POST',
+      body: JSON.stringify({ email: String(email || '').trim() }),
+    });
+    return true;
   }
 
   function getGoogleOAuthUrl() {
     const cfg = getConfig();
     if (!cfg.url) return '';
     return `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(AUTH_REDIRECT())}`;
+  }
+
+  /* ---------- Anonymous APK Download & Active Player Telemetry ---------- */
+  async function recordApkDownload(source) {
+    if (!isConfigured()) return false;
+    try {
+      await req('/rest/v1/apk_downloads', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          app_version: APP_VERSION,
+          source: String(source || 'web').slice(0, 24),
+          platform: IS_APK() ? 'android' : 'web',
+        }),
+      });
+      return true;
+    } catch (_) { return false; }
+  }
+
+  async function fetchActivePlayers(windowMinutes) {
+    if (!isConfigured()) return null;
+    try {
+      const mins = Math.max(1, Number(windowMinutes) || 5);
+      const cutoff = new Date(Date.now() - mins * 60 * 1000).toISOString();
+      const { headers } = await req(`/rest/v1/profiles?last_seen_at=gte.${encodeURIComponent(cutoff)}&select=id&limit=1`, { headers: { Prefer: 'count=exact' } });
+      const range = headers.get('content-range') || '';
+      const m = range.match(/\/(\d+)/);
+      return m ? Number(m[1]) : null;
+    } catch (_) { return null; }
+  }
+
+  async function fetchApkDownloadCount() {
+    if (!isConfigured()) return null;
+    try {
+      const { headers } = await req('/rest/v1/apk_downloads?select=id&limit=1', { headers: { Prefer: 'count=exact' } });
+      const range = headers.get('content-range') || '';
+      const m = range.match(/\/(\d+)/);
+      return m ? Number(m[1]) : null;
+    } catch (_) { return null; }
   }
 
   async function getUser() {
@@ -277,9 +333,13 @@
     isConfigured,
     getSession,
     consumeAuthCallback,
-    sendEmailOtp,
-    verifyEmailOtp,
+    signUpWithEmail,
+    signInWithEmail,
+    sendPasswordReset,
     getGoogleOAuthUrl,
+    recordApkDownload,
+    fetchActivePlayers,
+    fetchApkDownloadCount,
     getUser,
     signOut,
     syncProfile,

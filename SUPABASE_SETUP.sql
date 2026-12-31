@@ -114,6 +114,29 @@ create policy "Hosts update own rooms"
 create policy "Hosts delete own rooms"
   on public.open_rooms for delete using (auth.uid() = host_id);
 
+-- 6. Anonymous APK Download Tracker (no personal data stored — counts web APK clicks)
+create table if not exists public.apk_downloads (
+  id bigint generated always as identity primary key,
+  app_version text not null default '7.1.0',
+  source text not null default 'web',
+  platform text not null default 'web',
+  created_at timestamptz not null default now()
+);
+
+alter table public.apk_downloads enable row level security;
+
+create policy "Anyone can log apk download"
+  on public.apk_downloads for insert with check (true);
+
+create policy "Anyone can count apk downloads"
+  on public.apk_downloads for select using (true);
+
+-- Owner Dashboard Quick Queries (run anytime in SQL Editor):
+--   Total signed-in players:       select count(*) from public.profiles;
+--   Players online (last 5 min):   select count(*) from public.profiles where last_seen_at > now() - interval '5 minutes';
+--   Breakdown by platform:         select platform, count(*) from public.profiles group by platform;
+--   Total APK button clicks:       select count(*) from public.apk_downloads;
+--
 -- Android OAuth deep-link redirect URI to add in Supabase Dashboard:
 --   Authentication → URL Configuration → Redirect URLs:
 --   bloodline://auth
