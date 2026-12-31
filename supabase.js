@@ -10,9 +10,9 @@
   const IS_APK = () => (typeof window !== 'undefined' && window.location && window.location.hostname === 'appassets.androidplatform.net');
   const AUTH_REDIRECT = () => IS_APK() ? 'bloodline://auth' : (window.location.origin + window.location.pathname);
 
-  // Default config (empty until user adds their free Supabase URL + public anon key)
-  const DEFAULT_URL = '';
-  const DEFAULT_ANON_KEY = '';
+  // Public Supabase project config (safe in browser/APK — protected by Row-Level Security!)
+  const DEFAULT_URL = 'https://lucpgpfusrgdigxabldc.supabase.co';
+  const DEFAULT_ANON_KEY = 'sb_publishable_eFeo1WHlv7nNGfyHwVu3_g_CfRww1GH';
 
   function getConfig() {
     try {
@@ -72,8 +72,9 @@
     const headers = Object.assign({
       apikey: cfg.anonKey,
       'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + (sess && sess.access_token ? sess.access_token : cfg.anonKey),
     }, (opts && opts.headers) || {});
+    if (sess && sess.access_token) headers.Authorization = 'Bearer ' + sess.access_token;
+    else if (/^eyJ/.test(cfg.anonKey)) headers.Authorization = 'Bearer ' + cfg.anonKey;
     const res = await fetch(cfg.url + path, Object.assign({}, opts, { headers }));
     const text = await res.text();
     let data = null;

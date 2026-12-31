@@ -131,6 +131,18 @@ create policy "Anyone can log apk download"
 create policy "Anyone can count apk downloads"
   on public.apk_downloads for select using (true);
 
+-- Least-privilege table grants (RLS enforces row-level ownership)
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to anon, authenticated;
+grant insert, update on public.profiles to authenticated;
+grant select on public.app_releases to anon, authenticated;
+grant select on public.announcements to anon, authenticated;
+grant select, insert on public.matches to authenticated;
+grant select on public.open_rooms to anon, authenticated;
+grant insert, update, delete on public.open_rooms to authenticated;
+grant select, insert on public.apk_downloads to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
 -- Owner Dashboard Quick Queries (run anytime in SQL Editor):
 --   Total signed-in players:       select count(*) from public.profiles;
 --   Players online (last 5 min):   select count(*) from public.profiles where last_seen_at > now() - interval '5 minutes';
