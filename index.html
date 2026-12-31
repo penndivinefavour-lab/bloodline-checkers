@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#090305" id="metaThemeColor">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Bloodline Checker">
-  <meta name="description" content="Bloodline Checker — cinematic tabletop checkers with levitating 3D crimson hero piece, 120 verified puzzles, Training Academy, Easy/Medium/Hard levels, Replay Viewer, and free online P2P multiplayer.">
+  <meta name="description" content="Bloodline Checker — a cinematic tabletop draughts game with 11 world rulesets, levitating 3D hero piece, 120 verified puzzles, Academy, Replay Viewer and private P2P multiplayer.">
   <title>Bloodline Checker</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -87,6 +88,14 @@
           <span class="ab-arr">→</span>
         </button>
 
+        <!-- Cinematic title lockup -->
+        <div class="cine-title" aria-hidden="true">
+          <span class="ct-kicker">A CINEMATIC TABLETOP</span>
+          <h1>BLOODLINE <em>CHECKERS</em></h1>
+        </div>
+        <div class="cine-beam" aria-hidden="true"></div>
+        <div class="cine-vignette" aria-hidden="true"></div>
+
         <!-- Giant Levitating 3D-Shaded Checkers Piece -->
         <div class="hero-canvas-wrap">
           <canvas id="heroCanvas" aria-label="Levitating Bloodline checker piece"></canvas>
@@ -153,8 +162,19 @@
         </button>
       </div>
 
+      <!-- World Variants Spotlight (opens the full ruleset selector) -->
+      <button id="openVariantsBtn" class="variant-spotlight" type="button" aria-label="Open World Variants library">
+        <span class="vs-preview" id="homeVariantPreview" aria-hidden="true"></span>
+        <span class="vs-copy">
+          <small>WORLD VARIANTS · <span id="homeVariantCount">11</span> PLAYABLE RULESETS</small>
+          <strong id="homeVariantName">English / American Checkers</strong>
+          <span id="homeVariantMeta">8×8 · Short kings · Forward captures</span>
+        </span>
+        <span class="vs-arrow" aria-hidden="true">→</span>
+      </button>
+
       <!-- Horizontal Play Class & Variant Dock -->
-      <div class="loadout-label">RULESET &amp; PLAY CLASS</div>
+      <div class="loadout-label">QUICK SWITCH · RULESET &amp; PLAY CLASS</div>
       <div id="classStrip" class="loadout-strip" role="group" aria-label="Play Class"></div>
 
       <!-- Bottom Quick Row: Daily Reward + Direct APK Link -->
@@ -165,6 +185,27 @@
         <a id="homeApkBtn" class="btn-apk" href="/apk" download="BloodlineCheckers.apk">
           <svg class="ui-ico"><use href="#ico-download"/></svg> Get Android APK
         </a>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: WORLD VARIANTS (RULESET → BOARD → FORMAT) ==================== -->
+    <section id="view-variants" class="view" aria-label="World Variants">
+      <div class="view-head">
+        <div>
+          <h2>World Variants</h2>
+          <p class="view-sub">Choose the ruleset first. Board size, piece count and legal moves are derived from it — then pick how you want to play.</p>
+        </div>
+        <span class="star-pill" id="variantCountPill">11 playable</span>
+      </div>
+
+      <div class="variant-toolbar">
+        <input id="variantSearch" type="search" placeholder="Search variants, countries, rules…" autocomplete="off" spellcheck="false" aria-label="Search variants">
+      </div>
+      <div id="variantFilters" class="chip-row" role="group" aria-label="Filter variants"></div>
+
+      <div class="variant-layout">
+        <div id="variantList" class="variant-list"></div>
+        <div id="variantDetail" class="variant-detail card" aria-live="polite"></div>
       </div>
     </section>
 
@@ -179,7 +220,7 @@
       </div>
 
       <div class="card compact-card quick-ai-card">
-        <div class="card-label">Quick Match vs AI <small id="quickVariantBadge" class="muted">English 8×8</small></div>
+        <div class="card-label">Quick Match vs AI <small class="qv-badge-wrap"><span id="quickVariantBadge" class="muted">English 8×8</span> <button id="levelsVariantsBtn" class="mini-btn" type="button">Change</button></small></div>
         <div id="aiTierStrip" class="ai-tier-strip" role="group" aria-label="AI Difficulty"></div>
         <div class="quick-ai-actions">
           <label class="toggle-inline"><input type="checkbox" id="toggleAdaptiveAI"> <span>Adaptive AI</span></label>
@@ -460,6 +501,17 @@
         </div>
       </div>
 
+      <!-- Region & Identity (Stage 5: ISO alpha-2, local only, privacy-respecting) -->
+      <div class="card">
+        <div class="card-label">Region &amp; Identity <small class="muted">Optional</small></div>
+        <div class="country-row">
+          <label for="countrySelect">Country / Region</label>
+          <span id="countryFlagPreview" class="flag-preview" aria-hidden="true"></span>
+          <select id="countrySelect" class="mini-select country-select" aria-label="Country or region"></select>
+        </div>
+        <p class="card-note">Stored as an ISO 3166-1 alpha-2 code on this device only. Never sent to a server, no GPS or precise location is requested.</p>
+      </div>
+
       <!-- Audio, Coach & Accessibility -->
       <div class="card">
         <div class="card-label">Audio, Coach &amp; Accessibility</div>
@@ -484,7 +536,10 @@
 
       <div class="card">
         <div class="btn-row">
-          <button id="replayTourBtn" class="btn-outline sm" type="button">✦ Quick Tour</button>
+          <button id="replayCinemaBtn" class="btn-outline sm" type="button">✦ Watch Intro</button>
+          <button id="replayTourBtn" class="btn-outline sm" type="button">Quick Tour</button>
+        </div>
+        <div class="btn-row">
           <button id="openRulesBtn" class="btn-outline sm" type="button">? Rules</button>
           <button id="installBtn" class="btn-primary sm" type="button" hidden>⤓ Install</button>
         </div>
@@ -496,6 +551,16 @@
 
     <!-- ==================== VIEW: ACTIVE GAME MATCH ==================== -->
     <section id="view-game" class="view view-game" aria-label="Game">
+      <!-- Cinematic match card (letterbox bars + VS title) -->
+      <div id="matchCinema" class="match-cinema" hidden aria-hidden="true">
+        <div class="mc-bar top"></div>
+        <div class="mc-core">
+          <small id="mcKicker">ROUND 01</small>
+          <strong id="mcTitle">CRIMSON vs IVORY</strong>
+          <span id="mcSub">English · 8×8</span>
+        </div>
+        <div class="mc-bar bottom"></div>
+      </div>
       <div class="game-top">
         <button id="gameBackBtn" class="round-btn" type="button" aria-label="Back"><svg class="ui-ico"><use href="#ico-back"/></svg></button>
         <div class="game-title-wrap">
@@ -609,6 +674,25 @@
       <button type="button" data-view="training"><span class="ni"><svg class="ui-ico"><use href="#ico-train"/></svg></span><small>Train</small></button>
       <button type="button" data-view="settings"><span class="ni"><svg class="ui-ico"><use href="#ico-settings"/></svg></span><small>Settings</small></button>
     </nav>
+  </div>
+
+  <!-- ==================== CINEMATIC TITLE SEQUENCE ==================== -->
+  <div id="cinemaIntro" class="cinema-intro" hidden role="dialog" aria-modal="true" aria-label="Bloodline Checkers title sequence">
+    <div class="ci-letterbox top"></div>
+    <div class="ci-light" aria-hidden="true"></div>
+    <div class="ci-grain" aria-hidden="true"></div>
+    <div class="ci-pieces" aria-hidden="true"><span class="ci-p1"></span><span class="ci-p2"></span><span class="ci-p3"></span></div>
+    <div class="ci-content">
+      <span class="ci-kicker">ICON STUDIOS PRESENTS</span>
+      <h1 class="ci-title">BLOODLINE <em>CHECKERS</em></h1>
+      <p class="ci-tagline">Every move leaves a mark.</p>
+      <div class="ci-actions">
+        <button id="cinemaEnterBtn" class="btn-primary btn-lg" type="button">Enter the Table</button>
+        <button id="cinemaSkipBtn" class="ci-skip" type="button">Skip intro</button>
+      </div>
+      <small class="ci-foot">11 world rulesets · 120 puzzles · 3D tabletop</small>
+    </div>
+    <div class="ci-letterbox bottom"></div>
   </div>
 
   <!-- ==================== MODALS ==================== -->
@@ -738,9 +822,11 @@
     <div class="modal-card" role="dialog" aria-modal="true">
       <div class="modal-head"><h3>Game Rules</h3><button id="closeRulesBtn" class="mini-btn" type="button">✕</button></div>
       <ul class="rules-list">
-        <li><strong>Classic:</strong> Move diagonally forward on dark squares. Jumps are mandatory. Multi-jumps chain automatically. Back row crowns a King (♛).</li>
-        <li><strong>Blood Moon:</strong> Glowing middle altars grant <strong>+1 Blood</strong>. Spend <strong>1</strong> for Shield or <strong>3</strong> for instant Eclipse Crown.</li>
-        <li><strong>Blitz:</strong> Fast 45s clock — beat your opponent before time expires!</li>
+        <li><strong>World Variants:</strong> Open <strong>World Variants</strong> to choose one of 11 playable rulesets — English, Brazilian, Russian, International 10×10, Italian, Portuguese/Spanish, Turkish, Thai, Frisian, Giveaway and Blood Moon. The board size (8×8 or 10×10) and piece count are fixed by the ruleset, then you pick a play format.</li>
+        <li><strong>English:</strong> Move diagonally forward on dark squares. Jumps are mandatory. Multi-jumps chain automatically. Back row crowns a short-range King (♛).</li>
+        <li><strong>Blood Moon:</strong> English rules plus glowing middle altars granting <strong>+1 Blood</strong>. Spend <strong>1</strong> for Shield or <strong>3</strong> for Eclipse Crown.</li>
+        <li><strong>Blitz:</strong> English rules with a fast 45-second clock per turn.</li>
+        <li><strong>World rules:</strong> Flying kings (Brazilian, Russian, International, Portuguese, Turkish, Thai, Frisian), forced maximum capture (Brazilian, International, Portuguese, Turkish, Frisian), men that cannot capture kings (Italian) and reverse-objective Giveaway are explained in each variant’s detail card before you play.</li>
         <li><strong>Hints:</strong> Each hint spends <strong>1 Hint Token</strong> (earn more in Training, Levels, Daily Rewards, or buy for 50 Coins).</li>
         <li><strong>Online Forfeit:</strong> If your opponent leaves or forfeits, you immediately win the match!</li>
       </ul>
@@ -766,6 +852,8 @@
   <script src="vendor/peerjs.min.js"></script>
   <script src="vendor/three.min.js"></script>
   <script src="engine.js"></script>
+  <script src="variants.js"></script>
+  <script src="flags.js"></script>
   <script src="coach.js"></script>
   <script src="openings.js"></script>
   <script src="puzzles.js"></script>

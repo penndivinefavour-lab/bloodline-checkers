@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
 
-  const APP_VERSION = '6.0.0';
+  const APP_VERSION = '7.1.0';
   const CFG_KEY = 'bloodline-supabase-cfg-v1';
   const SESSION_KEY = 'bloodline-supabase-session-v1';
   const IS_APK = () => (typeof window !== 'undefined' && window.location && window.location.hostname === 'appassets.androidplatform.net');

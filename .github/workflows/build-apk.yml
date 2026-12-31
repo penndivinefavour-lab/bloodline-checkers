@@ -29,7 +29,7 @@ jobs:
       - name: Bundle web assets into Android assets/www
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp index.html style.css app.js engine.js coach.js openings.js features.js puzzles.js audio.js scene3d.js hero3d.js supabase.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
+          cp index.html style.css app.js engine.js coach.js openings.js variants.js flags.js features.js puzzles.js audio.js scene3d.js hero3d.js supabase.js online.js worker.js manifest.json sw.js android/app/src/main/assets/www/
           cp -r icons vendor assets android/app/src/main/assets/www/
 
       - name: Restore permanent release signing keystore
@@ -73,9 +73,9 @@ jobs:
       - name: Publish APK to GitHub Release (latest)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.0.0
-          name: Bloodline Checker v6.0.0
-          body: "Bloodline Checker v6.0.0 — New crimson & gold logo and palette, custom SVG icon pack, landscape console rail & 3-zone match layout with live Move Log, Three.js r149 PBR 3D hero & optional 3D tabletop board (with 2D fallback), procedural wood/foley Web Audio, Lobby Ready check, Offer Draw flow, TURN relay config, 15s reconnect grace timer, active match persistence, Supabase cloud sync & Android bloodline://auth deep link, OnBackInvokedCallback, WOFF2 fonts (-741 KB), 120 verified puzzles & 6 lessons."
+          tag_name: v7.1.0
+          name: Bloodline Checker v7.1.0
+          body: "Bloodline Checker v7.1.0 — 11 playable world draughts rulesets (English, Brazilian, Russian, International 10x10, Italian, Portuguese/Spanish, Turkish Dama, Thai, Frisian 10x10, Giveaway, Blood Moon) + 3 honest experimental concepts, flying kings & capture-loop fix, searchable variant selector with live board thumbnails, 30 local ISO SVG flags, cinematic title sequence & match intro, grounded offline Coach, Opening Academy, 6-tier Adaptive AI, Replay Workstation, variant Elo/XP/leagues, Local Practice Cup, Crimson/Gold & Midnight Ice Cyan accents, accessibility & Web/APK parity."
           files: BloodlineCheckers.apk
           make_latest: "true"
         env:

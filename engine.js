@@ -72,6 +72,104 @@
       competitive: true,
       desc: '10×10 · 20 pieces · Flying kings · Max capture',
     },
+    italian: {
+      id: 'italian',
+      name: 'Italian Draughts',
+      shortName: 'Italian',
+      size: 8,
+      pieceRows: 3,
+      backwardManCapture: false,
+      flyingKing: false,
+      maxCapture: 'italian',
+      manCannotCaptureKing: true,
+      removeCaptured: 'end',
+      promoteDuringChain: 'stop',
+      drawQuietPlies: 80,
+      competitive: true,
+      desc: '8×8 · Short kings · Men cannot capture kings · Strict priority',
+    },
+    portuguese: {
+      id: 'portuguese',
+      name: 'Portuguese / Spanish Draughts',
+      shortName: 'Portuguese',
+      size: 8,
+      pieceRows: 3,
+      backwardManCapture: false,
+      flyingKing: true,
+      maxCapture: 'king-tiebreak',
+      removeCaptured: 'end',
+      promoteDuringChain: 'stop',
+      drawQuietPlies: 40,
+      competitive: true,
+      desc: '8×8 · Flying kings · Max capture, then most kings',
+    },
+    turkish: {
+      id: 'turkish',
+      name: 'Turkish Draughts (Dama)',
+      shortName: 'Turkish',
+      size: 8,
+      pieceRows: 2,
+      fullBoard: true,
+      orthogonal: true,
+      backwardManCapture: false,
+      flyingKing: true,
+      maxCapture: true,
+      noReverseInChain: true,
+      removeCaptured: 'immediate',
+      promoteDuringChain: 'end-of-turn',
+      drawQuietPlies: 40,
+      competitive: true,
+      desc: '8×8 all squares · 16 pieces · Orthogonal · Flying kings',
+    },
+    thai: {
+      id: 'thai',
+      name: 'Thai Draughts (Makhos)',
+      shortName: 'Thai',
+      size: 8,
+      pieceRows: 1,
+      thaiSetup: true,
+      backwardManCapture: false,
+      flyingKing: true,
+      kingHalt: true,
+      maxCapture: false,
+      removeCaptured: 'immediate',
+      promoteDuringChain: 'stop',
+      drawQuietPlies: 60,
+      competitive: true,
+      desc: '8×8 · 8 pieces · Flying kings land directly behind victim',
+    },
+    frisian: {
+      id: 'frisian',
+      name: 'Frisian Draughts',
+      shortName: 'Frisian',
+      size: 10,
+      pieceRows: 4,
+      backwardManCapture: true,
+      orthogonalCapture: true,
+      flyingKing: true,
+      maxCapture: 'frisian',
+      removeCaptured: 'end',
+      promoteDuringChain: 'end-of-turn',
+      drawQuietPlies: 50,
+      competitive: true,
+      desc: '10×10 · 8-way captures · Value priority · Flying kings',
+    },
+    giveaway: {
+      id: 'giveaway',
+      name: 'Giveaway Draughts (Poddavki)',
+      shortName: 'Giveaway',
+      size: 8,
+      pieceRows: 3,
+      backwardManCapture: true,
+      flyingKing: true,
+      maxCapture: false,
+      removeCaptured: 'end',
+      promoteDuringChain: 'immediate-continue',
+      drawQuietPlies: 30,
+      competitive: true,
+      giveaway: true,
+      desc: '8×8 · Russian movement · Win by losing all pieces',
+    },
     bloodmoon: {
       id: 'bloodmoon',
       name: 'Blood Moon',
@@ -109,11 +207,24 @@
     const rs = getRuleset(rulesetId);
     const sz = rs.size;
     const b = new Int8Array(sz * sz);
-    for (let r = 0; r < rs.pieceRows; r++) {
-      for (let c = 0; c < sz; c++) if ((r + c) & 1) b[r * sz + c] = IVORY;
-    }
-    for (let r = sz - rs.pieceRows; r < sz; r++) {
-      for (let c = 0; c < sz; c++) if ((r + c) & 1) b[r * sz + c] = RED;
+    const occupied = (r, c) => rs.fullBoard ? true : ((r + c) & 1) === 1;
+    if (rs.thaiSetup) {
+      // Thai Makhos: 8 men per side occupying the 4 dark squares of each of two central rows
+      // (r=1,2 for Ivory; r=5,6 for Red), leaving two empty ranks between the armies.
+      for (const r of [0, 1]) for (let c = 0; c < sz; c++) if ((r + c) & 1) b[r * sz + c] = IVORY;
+      for (const r of [6, 7]) for (let c = 0; c < sz; c++) if ((r + c) & 1) b[r * sz + c] = RED;
+    } else if (rs.fullBoard) {
+      // Turkish Dama: 16 men per side fill the second and third rows from each side,
+      // leaving the back rows empty (rows 1-2 for Ivory, rows 5-6 for Red on 8x8).
+      for (const r of [1, 2]) for (let c = 0; c < sz; c++) b[r * sz + c] = IVORY;
+      for (const r of [5, 6]) for (let c = 0; c < sz; c++) b[r * sz + c] = RED;
+    } else {
+      for (let r = 0; r < rs.pieceRows; r++) {
+        for (let c = 0; c < sz; c++) if (occupied(r, c)) b[r * sz + c] = IVORY;
+      }
+      for (let r = sz - rs.pieceRows; r < sz; r++) {
+        for (let c = 0; c < sz; c++) if (occupied(r, c)) b[r * sz + c] = RED;
+      }
     }
     return b;
   }
@@ -123,20 +234,42 @@
   function rowOf(i, sz) { const s = sz || 8; return (i / s) | 0; }
   function colOf(i, sz) { const s = sz || 8; return i % s; }
   function playable(i, sz) { const s = sz || 8; return ((rowOf(i, s) + colOf(i, s)) & 1) === 1; }
+  function isPlayableSquare(i, sz, rs) {
+    const s = sz || 8;
+    return (rs && rs.fullBoard) ? true : ((rowOf(i, s) + colOf(i, s)) & 1) === 1;
+  }
   function opponent(side) { return -side; }
 
   const ALL_DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
-  function quietDirsFor(piece) {
-    if (piece === 1) return [[-1, -1], [-1, 1]];
-    if (piece === -1) return [[1, -1], [1, 1]];
+  const ORTHO_DIRS = [[-1, 0], [0, -1], [0, 1], [1, 0]];
+  const ALL_8_DIRS = ALL_DIRS.concat(ORTHO_DIRS);
+  const FORWARD_MAN_DIRS = [[-1, -1], [-1, 1]];
+  const FORWARD_IVORY_DIRS = [[1, -1], [1, 1]];
+  const FORWARD_TURKISH_RED = [[-1, 0], [0, -1], [0, 1]];
+  const FORWARD_TURKISH_IVORY = [[1, 0], [0, -1], [0, 1]];
+
+  function quietDirsFor(piece, rs) {
+    if (rs && rs.orthogonal) {
+      if (piece === 1) return FORWARD_TURKISH_RED;
+      if (piece === -1) return FORWARD_TURKISH_IVORY;
+      return ORTHO_DIRS;
+    }
+    if (piece === 1) return FORWARD_MAN_DIRS;
+    if (piece === -1) return FORWARD_IVORY_DIRS;
     return ALL_DIRS;
   }
 
   function captureDirsFor(piece, rs) {
-    if (isKing(piece)) return ALL_DIRS;
+    if (isKing(piece)) return rs && rs.orthogonal ? ORTHO_DIRS : ALL_DIRS;
+    if (rs && rs.orthogonalCapture) return ALL_8_DIRS;
     if (rs && rs.backwardManCapture) return ALL_DIRS;
-    return piece === 1 ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+    return piece === 1 ? FORWARD_MAN_DIRS : FORWARD_IVORY_DIRS;
+  }
+
+  function moveDirsFor(piece, rs) {
+    if (isKing(piece)) return rs && rs.orthogonal ? ORTHO_DIRS : ALL_DIRS;
+    return quietDirsFor(piece, rs);
   }
 
   function isBackRow(r, side, sz) {
@@ -159,12 +292,14 @@
     const out = [];
     const startWasKing = isKing(piece);
 
-    // CRITICAL FIX (v7.0): vacate the starting square IMMEDIATELY so multi-jump loops
-    // returning to `from` are NEVER illegally blocked by a ghost of the moving piece!
+    // v7.0.1: vacate the starting square so multi-jump loops are never blocked
+    // by the moving piece's origin; `from` is also treated as an empty landing
+    // square while the chain is in progress (only the initial walk occupies it).
     const baseBoard = board.slice();
     baseBoard[from] = 0;
 
-    function walk(b, at, p, path, captured, capSet, stoppedByProm) {
+    function walk(b, at, p, path, captured, capSet, stoppedByProm, atOrigin, lastDir) {
+      if (captured.length >= sz * sz) return; // hard guard against pathological chains
       if (stoppedByProm) {
         out.push({ from, to: at, path: path.slice(), captures: captured.slice(), promote: true });
         return;
@@ -172,65 +307,76 @@
       const r0 = rowOf(at, sz), c0 = colOf(at, sz);
       const kingNow = isKing(p);
       let extended = false;
+      // While `atOrigin` is true the mover has not yet left `from`, so `from` is a
+      // legal landing square for a loop capture; once it has moved, `from` is empty.
+      const landingFree = (sq) => b[sq] === 0 || (atOrigin && sq === from);
+      const canCaptureVictim = (sq) => {
+        const v = b[sq];
+        if (!v || sideOf(v) === side || capSet.has(sq) || isShielded(sq, shielded)) return false;
+        if (rs.manCannotCaptureKing && !kingNow && isKing(v)) return false;
+        return true;
+      };
+      // International/Brazilian/Portuguese/Frisian rules: captured pieces stay on
+      // the board as blockers until the whole capture sequence ends. English,
+      // Turkish and Thai remove each captured piece immediately.
+      const deferRemoval = rs.removeCaptured === 'end';
+      const kingDirs = rs.orthogonalCapture ? ALL_8_DIRS : (rs.orthogonal ? ORTHO_DIRS : ALL_DIRS);
+      // Only kings fly. Frisian men capture in 8 directions but still make short
+      // single jumps; letting a man use flying capture planes made opening
+      // positions explode into huge/illegal orthogonal long captures.
+      const useFlying = kingNow && (rs.orthogonalCapture || rs.orthogonal || rs.flyingKing);
+      const dirs = useFlying ? kingDirs : captureDirsFor(p, rs);
 
-      if (kingNow && rs.flyingKing) {
-        // FLYING KING CAPTURE: slide along ray, find first uncaptured opponent, land on any empty square beyond
-        for (const [dr, dc] of ALL_DIRS) {
+      for (const [dr, dc] of dirs) {
+        if (rs.noReverseInChain && lastDir && dr === -lastDir[0] && dc === -lastDir[1]) continue;
+        if (useFlying) {
+          // FLYING KING / ORTHOGONAL FLYING CAPTURE: slide along ray, find first victim,
+          // land on any empty square beyond (or immediately behind for king-halt variants).
           let r = r0 + dr, c = c0 + dc;
           let mid = -1;
           while (r >= 0 && r < sz && c >= 0 && c < sz) {
             const sq = r * sz + c;
             const v = b[sq];
             if (v !== 0) {
-              // Friendly piece, already-captured ghost victim, or shielded piece blocks this ray
               if (sideOf(v) === side || capSet.has(sq) || isShielded(sq, shielded)) break;
+              if (rs.manCannotCaptureKing && !kingNow && isKing(v)) break;
               mid = sq;
               break;
             }
             r += dr; c += dc;
           }
           if (mid < 0) continue;
-          // Scan every consecutive empty landing square immediately beyond `mid`
           let lr = rowOf(mid, sz) + dr, lc = colOf(mid, sz) + dc;
           while (lr >= 0 && lr < sz && lc >= 0 && lc < sz) {
             const land = lr * sz + lc;
-            if (b[land] !== 0) break;
+            if (!landingFree(land)) break;
             extended = true;
             const nb = b;
-            let restoreVal = 0;
-            if (rs.removeCaptured === 'immediate') {
-              restoreVal = nb[mid];
-              nb[mid] = 0;
-            }
+            const restoreVal = nb[mid];
+            if (!deferRemoval) nb[mid] = 0;
             capSet.add(mid);
             path.push(land);
             captured.push(mid);
-            walk(nb, land, p, path, captured, capSet, false);
+            walk(nb, land, p, path, captured, capSet, false, false, [dr, dc]);
             captured.pop();
             path.pop();
             capSet.delete(mid);
-            if (rs.removeCaptured === 'immediate') nb[mid] = restoreVal;
+            nb[mid] = restoreVal;
+            if (rs.kingHalt) break; // Thai: king lands directly behind the captured piece
             lr += dr; lc += dc;
           }
-        }
-      } else {
-        // SHORT JUMP (men in all variants + kings in English/Blood Moon)
-        for (const [dr, dc] of captureDirsFor(p, rs)) {
+        } else {
+          // SHORT JUMP (men, short kings, short-flying men)
           const mr = r0 + dr, mc = c0 + dc;
           const lr = r0 + 2 * dr, lc = c0 + 2 * dc;
           if (mr < 0 || mr >= sz || mc < 0 || mc >= sz || lr < 0 || lr >= sz || lc < 0 || lc >= sz) continue;
           const mid = mr * sz + mc, land = lr * sz + lc;
-          const victim = b[mid];
-          if (!victim || sideOf(victim) === side || b[land] !== 0) continue;
-          if (capSet.has(mid) || isShielded(mid, shielded)) continue;
+          if (!canCaptureVictim(mid) || !landingFree(land)) continue;
           extended = true;
 
           const nb = b;
-          let restoreVal = 0;
-          if (rs.removeCaptured === 'immediate') {
-            restoreVal = nb[mid];
-            nb[mid] = 0;
-          }
+          const restoreVal = nb[mid];
+          if (!deferRemoval) nb[mid] = 0;
           capSet.add(mid);
 
           let np = p;
@@ -240,18 +386,18 @@
               np = side * 2;
               stopNow = true;
             } else if (rs.promoteDuringChain === 'immediate-continue') {
-              np = side * 2; // Russian: becomes flying king IMMEDIATELY & continues jumping!
+              np = side * 2; // Russian / Giveaway: crown immediately & continue as flying king
             }
-            // 'end-of-turn' (Brazilian / International): stays a man during chain!
+            // 'end-of-turn' (Brazilian / International / Frisian / Turkish): stays a man
           }
 
           path.push(land);
           captured.push(mid);
-          walk(nb, land, np, path, captured, capSet, stopNow);
+          walk(nb, land, np, path, captured, capSet, stopNow, false, [dr, dc]);
           captured.pop();
           path.pop();
           capSet.delete(mid);
-          if (rs.removeCaptured === 'immediate') nb[mid] = restoreVal;
+          nb[mid] = restoreVal;
         }
       }
 
@@ -271,39 +417,68 @@
       }
     }
 
-    walk(baseBoard, from, piece, [from], [], new Set(), false);
+    walk(baseBoard, from, piece, [from], [], new Set(), false, true, null);
     return out;
   }
 
+  /** Capture priority selection grounded in FMJD / national rules:
+      - maximum: strictly the highest piece count (Brazilian, International, Turkish)
+      - king-tiebreak: max count, then max captured kings (Portuguese / Spanish)
+      - italian: max count → king must capture on count tie → max captured kings → first king
+      - frisian: max count, then king over man, then max captured kings, then first king */
+  function priorityScore(board, rs, m) {
+    const n = m.captures.length;
+    const k = m.captures.reduce((acc, sq) => acc + (isKing(board[sq]) ? 1 : 0), 0);
+    const kingMover = isKing(board[m.from]) ? 1 : 0;
+    let firstKing = 0;
+    for (const sq of m.captures) if (isKing(board[sq])) { firstKing = -sq; break; }
+    if (rs.maxCapture === 'king-tiebreak') return [n, k];
+    // Frisian weighted value: man = 2 half-units, king = 3 half-units
+    // (one king > one man, one king < two men; n kings = 2n - 0.5 men).
+    if (rs.maxCapture === 'frisian') return [2 * n + k, kingMover, k, firstKing];
+    if (rs.maxCapture === 'italian') return [n, kingMover, k, firstKing];
+    return [n];
+  }
+  // Positive when `a` outranks `b`, negative when `b` outranks `a`.
+  function comparePriority(board, rs, a, b) {
+    const ka = priorityScore(board, rs, a), kb = priorityScore(board, rs, b);
+    for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
+    return 0;
+  }
+  function filterCapturePriority(local, global, board, rs) {
+    if (!local.length || !global.length) return local;
+    let best = global[0];
+    for (let i = 1; i < global.length; i++) {
+      if (comparePriority(board, rs, global[i], best) > 0) best = global[i];
+    }
+    return local.filter((m) => comparePriority(board, rs, m, best) === 0);
+  }
+
   /** Returns all legal moves for `side` under `rulesetId` (default: 'english').
-      Enforces mandatory capture and (for Brazilian/International) maximum-capture priority. */
+      Enforces mandatory capture and ruleset-specific capture priority. */
   function legalMoves(board, side, restrictFrom, shielded, rulesetId) {
     const rs = getRuleset(rulesetId);
     const sz = sizeFromBoard(board, rs);
     const len = sz * sz;
     const captures = [];
-
     for (let i = 0; i < len; i++) {
-      if (board[i] && sideOf(board[i]) === side && (restrictFrom === undefined || i === restrictFrom)) {
-        const cs = chainsFrom(board, i, shielded, rs);
-        for (const m of cs) if (m.captures.length) captures.push(m);
-      }
+      if (!board[i] || sideOf(board[i]) !== side) continue;
+      if (restrictFrom !== undefined && i !== restrictFrom) continue;
+      const cs = chainsFrom(board, i, shielded, rs);
+      for (const m of cs) if (m.captures.length) captures.push(m);
     }
     if (captures.length) {
-      if (rs.maxCapture) {
-        let maxC = 0;
-        for (const m of captures) if (m.captures.length > maxC) maxC = m.captures.length;
-        // When restrictFrom is passed during interactive mid-chain check, compute global max first
-        if (restrictFrom !== undefined) {
-          for (let i = 0; i < len; i++) {
-            if (i !== restrictFrom && board[i] && sideOf(board[i]) === side) {
-              for (const m of chainsFrom(board, i, shielded, rs)) if (m.captures.length > maxC) maxC = m.captures.length;
-            }
-          }
+      if (!rs.maxCapture) return captures;
+      // Compute global maximum priority across ALL of the mover's pieces
+      let global = captures;
+      if (restrictFrom !== undefined) {
+        global = [];
+        for (let i = 0; i < len; i++) {
+          if (!board[i] || sideOf(board[i]) !== side) continue;
+          for (const m of chainsFrom(board, i, shielded, rs)) if (m.captures.length) global.push(m);
         }
-        return captures.filter((m) => m.captures.length === maxC);
       }
-      return captures;
+      return filterCapturePriority(captures, global, board, rs);
     }
 
     const quiet = [];
@@ -312,7 +487,7 @@
       if (!p || sideOf(p) !== side || (restrictFrom !== undefined && i !== restrictFrom)) continue;
       const r0 = rowOf(i, sz), c0 = colOf(i, sz);
       if (isKing(p) && rs.flyingKing) {
-        for (const [dr, dc] of ALL_DIRS) {
+        for (const [dr, dc] of moveDirsFor(p, rs)) {
           let r = r0 + dr, c = c0 + dc;
           while (r >= 0 && r < sz && c >= 0 && c < sz) {
             const to = r * sz + c;
@@ -322,7 +497,7 @@
           }
         }
       } else {
-        for (const [dr, dc] of quietDirsFor(p)) {
+        for (const [dr, dc] of quietDirsFor(p, rs)) {
           const r = r0 + dr, c = c0 + dc;
           if (r < 0 || r >= sz || c < 0 || c >= sz) continue;
           const to = r * sz + c;
@@ -356,12 +531,13 @@
     return { red, ivory, redKings, ivoryKings };
   }
 
-  function positionKey(board, side) {
-    const sz = sizeFromBoard(board);
+  function positionKey(board, side, rulesetId) {
+    const rs = getRuleset(rulesetId);
+    const sz = sizeFromBoard(board, rs);
     let s = (sz === 10 ? '10:' : '') + (side === RED ? 'R:' : 'I:');
     for (let r = 0; r < sz; r++) {
       for (let c = 0; c < sz; c++) {
-        if ((r + c) & 1) {
+        if (((r + c) & 1) || rs.fullBoard) {
           const p = board[r * sz + c];
           s += p === 0 ? '.' : (p === 1 ? 'r' : (p === 2 ? 'R' : (p === -1 ? 'w' : 'W')));
         }
@@ -406,7 +582,7 @@
         // Mobility bonus for flying kings (detects trapped kings!)
         if (rs.flyingKing) {
           let open = 0;
-          for (const [dr, dc] of ALL_DIRS) {
+          for (const [dr, dc] of moveDirsFor(2, rs)) {
             let rr = r + dr, cc = c + dc;
             while (rr >= 0 && rr < sz && cc >= 0 && cc < sz && board[rr * sz + cc] === 0) {
               open++; rr += dr; cc += dc;
@@ -442,7 +618,7 @@
       }
     }
 
-    return score;
+    return rs.giveaway ? -score : score;
   }
 
   function orderMoves(moves, ttMoveKey, altarsBonus, sz) {
@@ -523,7 +699,8 @@
     const mSh = ownShield === undefined ? -1 : ownShield;
     const standPat = evaluate(board, altarsBonus, rs) * side;
     const moves = legalMoves(board, side, undefined, oSh, rs);
-    if (!moves.length) return -99000;
+    // Giveaway: having no legal move is a WIN, not a loss.
+    if (!moves.length) return rs.giveaway ? 99000 : -99000;
     if (!moves[0].captures.length || qDepth <= 0) return standPat;
 
     let best = -Infinity;
@@ -547,11 +724,11 @@
     }
 
     const moves = legalMoves(board, side, undefined, oSh, rs);
-    if (!moves.length) return -100000 + ply;
+    if (!moves.length) return rs.giveaway ? 100000 - ply : -100000 + ply;
 
     const origAlpha = alpha;
     const sTag = (oSh !== -1 || mSh !== -1) ? ('|s:' + shieldKey(oSh) + ':' + shieldKey(mSh)) : '';
-    const key = rs.id + '|' + positionKey(board, side) + sTag;
+    const key = rs.id + '|' + positionKey(board, side, rs) + sTag;
     const hit = tt.get(key);
     let ttBest = 0;
     if (hit) {
@@ -670,9 +847,9 @@
 
   const api = {
     RED, IVORY, SIZE, BLOOD_ALTARS, RULESETS, RULESET_LIST, AI_LEVELS,
-    getRuleset, initialBoard, legalMoves, chainsFrom, applyMove, countPieces, positionKey,
+    getRuleset, sizeFromBoard, initialBoard, legalMoves, chainsFrom, applyMove, countPieces, positionKey,
     evaluate, quickEval, bestMove, validateAbility, sqLabel,
-    rowOf, colOf, sideOf, isKing, opponent, playable,
+    rowOf, colOf, sideOf, isKing, opponent, playable, isPlayableSquare,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

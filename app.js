@@ -6,6 +6,8 @@
 
   const E = window.CheckersEngine;
   const F = window.CheckersFeatures;
+  const VAR = window.BloodlineVariants || null;
+  const Flags = window.BloodlineFlags || null;
   const Coach = window.BloodlineCoach;
   const Online = window.CheckersOnline;
   const SB = window.BloodlineSupabase;
@@ -14,7 +16,7 @@
   const IS_APK = (window.location && window.location.hostname === 'appassets.androidplatform.net');
   const $ = (id) => document.getElementById(id);
 
-  const VIEWS = ['home', 'levels', 'online', 'training', 'replay', 'rank', 'settings', 'game'];
+  const VIEWS = ['home', 'variants', 'levels', 'online', 'training', 'replay', 'rank', 'settings', 'game'];
   let activeView = 'home';
   let profile = F.loadProfile();
   let hero3d = null;
@@ -29,10 +31,22 @@
   let playClass = profile.playClass || 'classic';
   const rulesetForClass = (cid) => {
     const pc = (F.PLAY_CLASSES || []).find((x) => x.id === cid);
-    return (pc && pc.ruleset) ? pc.ruleset : (cid === 'bloodmoon' ? 'bloodmoon' : 'english');
+    if (pc && pc.ruleset) return E.getRuleset(pc.ruleset).id;
+    const direct = E.getRuleset(cid);
+    return (direct && direct.id === cid) ? direct.id : 'english';
   };
+  const playClassForRuleset = (rs) => (rs === 'english' ? 'classic' : rs);
   let ruleset = rulesetForClass(playClass);
+  if (!(F.PLAY_CLASSES || []).some((c) => c.id === playClass)) playClass = playClassForRuleset(ruleset);
   let timerSec = playClass === 'blitz' ? 45 : 0;
+  // World Variants selector state
+  let variantFilter = 'all';
+  let variantQuery = '';
+  let selectedVariantId = null;
+  let variantMobileDetail = false;
+  let pendingMatchCinema = false;
+  let matchCinemaTimer = null;
+  const CINEMA_KEY = 'bloodline-cinema-seen-v1';
   let level = 'easy';
   let board = E.initialBoard(ruleset);
   let replayFlip = false, replaySpeedMs = 650;
@@ -256,8 +270,8 @@
     $('shopCoins').textContent = String(profile.coins);
     $('shopHints').textContent = String(profile.hints);
     $('dailyDot').hidden = !F.canClaimDaily(profile);
-    const rsKey = (ruleset === 'brazilian' || ruleset === 'russian' || ruleset === 'international') ? ruleset : 'english';
-    const eloVal = (profile.ratingsByVariant && profile.ratingsByVariant[rsKey]) || profile.elo || 1000;
+    const rsKey = ruleset;
+    const eloVal = (profile.ratingsByVariant && (profile.ratingsByVariant[rsKey] || profile.ratingsByVariant.english)) || profile.elo || 1000;
     $('homeElo').textContent = String(eloVal);
     const lg = F.leagueForXp ? F.leagueForXp(profile.xp || 0) : { tier: { name: 'Bronze' } };
     const lv = F.levelForXp ? F.levelForXp(profile.xp || 0) : 1;
@@ -273,16 +287,22 @@
     VIEWS.forEach((n) => { const el = $('view-' + n); if (el) el.classList.toggle('active', n === v); });
     const inGame = v === 'game';
     $('topBar').hidden = inGame; $('bottomNav').hidden = inGame;
-    document.querySelectorAll('#bottomNav button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+    const navView = v === 'variants' ? 'home' : v;
+    document.querySelectorAll('#bottomNav button').forEach((b) => b.classList.toggle('active', b.dataset.view === navView));
     if (v === 'home') { renderHome(); if (hero3d) hero3d.resume(); }
     else if (hero3d) { hero3d.pause(); }
+    if (v === 'variants') { variantMobileDetail = false; renderVariants(); }
     if (v === 'levels') renderLevels();
     if (v === 'training') renderTraining();
     if (v === 'online') renderOnlineUI();
     if (v === 'replay') renderReplays();
     if (v === 'rank') renderRank();
     if (v === 'settings') renderSettings();
-    if (v === 'game') { buildBoardDOM(); rebuildPieces(); renderGame(); if (scene3d && isBoard3DActive()) scene3d.playIntro(); }
+    if (v === 'game') {
+      buildBoardDOM(); rebuildPieces(); renderGame();
+      if (scene3d && isBoard3DActive()) scene3d.playIntro();
+      if (pendingMatchCinema) { pendingMatchCinema = false; playMatchCinema(); }
+    }
     else if (scene3d) { scene3d.pause(); }
     syncCurrency();
     window.scrollTo(0, 0);
@@ -290,18 +310,191 @@
 
   /* ==================== HOME ==================== */
   function renderHome() {
-    const strip = $('classStrip'); strip.innerHTML = '';
-    F.PLAY_CLASSES.forEach((c) => {
-      const b = document.createElement('button'); b.type = 'button';
-      b.className = 'loadout-card' + (playClass === c.id ? ' active' : '');
-      const ico = c.id === 'bloodmoon' ? 'bloodmoon' : (c.id === 'blitz' ? 'blitz' : 'classic');
-      b.innerHTML = '<span class="lc-ico">' + svgIco(ico, playClass === c.id ? 'blood' : 'gold') + '</span><strong>' + c.name + '</strong><small>' + c.desc + '</small>';
-      b.addEventListener('click', () => { playClass = c.id; ruleset = rulesetForClass(c.id); timerSec = c.timer || 0; profile.playClass = c.id; profile.ruleset = ruleset; F.saveProfile(profile); snd.select(); renderHome(); syncCurrency(); });
-      strip.appendChild(b);
-    });
+    const strip = $('classStrip');
+    if (strip) {
+      strip.innerHTML = '';
+      F.PLAY_CLASSES.forEach((c) => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'loadout-card' + (playClass === c.id ? ' active' : '');
+        const ico = c.id === 'bloodmoon' ? 'bloodmoon' : (c.id === 'blitz' ? 'blitz' : 'classic');
+        const v = VAR && VAR.getVariant(c.ruleset);
+        const flagCode = (c.id !== 'classic' && c.id !== 'blitz') && v && v.regionCodes && v.regionCodes[0];
+        const visual = flagCode && Flags
+          ? '<span class="lc-ico lc-flag">' + Flags.flagHTML(flagCode) + '</span>'
+          : '<span class="lc-ico">' + svgIco(ico, playClass === c.id ? 'blood' : 'gold') + '</span>';
+        b.innerHTML = visual + '<strong>' + c.name + '</strong><small>' + c.desc + '</small>';
+        b.addEventListener('click', () => {
+          playClass = c.id; ruleset = rulesetForClass(c.id); timerSec = c.timer || 0;
+          profile.playClass = c.id; profile.ruleset = ruleset; F.saveProfile(profile);
+          snd.select(); renderHome(); syncCurrency();
+        });
+        strip.appendChild(b);
+      });
+    }
+    // World Variants spotlight reflects the currently armed ruleset
+    const activeV = VAR ? VAR.getVariant(ruleset) : null;
+    const prev = $('homeVariantPreview');
+    if (prev && activeV) prev.innerHTML = VAR.previewHTML(activeV.id, 62);
+    const vn = $('homeVariantName'); if (vn && activeV) vn.textContent = activeV.name;
+    const vm = $('homeVariantMeta');
+    if (vm && activeV) vm.textContent = activeV.board + '×' + activeV.board + ' · ' + activeV.pieces + ' pieces per side · ' + (activeV.tags.indexOf('flying-kings') !== -1 ? 'Flying kings' : 'Short kings') + ' · ' + activeV.difficulty;
+    const vc = $('homeVariantCount');
+    if (vc && VAR) vc.textContent = String(VAR.list({ playableOnly: true }).length);
     $('homeApkBtn').hidden = IS_APK;
     $('webApkPromo').hidden = IS_APK;
     $('homeAuthBtn').textContent = currentUser ? (profile.name || 'Account') : 'Sign in';
+  }
+
+  /* ==================== WORLD VARIANTS (STAGE 3) ==================== */
+  function playableVariant(id) { return VAR && VAR.getVariant(id); }
+  function markVariantActive(v) {
+    if (!v || !v.playable) return;
+    ruleset = v.id;
+    playClass = playClassForRuleset(v.id);
+    timerSec = 0;
+    profile.playClass = playClass; profile.ruleset = ruleset;
+    F.saveProfile(profile);
+  }
+  function selectVariant(id, opts) {
+    const v = VAR && VAR.getVariant(id);
+    if (!v) return;
+    selectedVariantId = v.id;
+    variantMobileDetail = true;
+    if (v.playable && !(opts && opts.previewOnly)) markVariantActive(v);
+    if (!opts || !opts.silent) { renderVariants(); renderHome(); syncCurrency(); }
+  }
+  function renderVariants() {
+    if (!VAR) { const l = $('variantList'); if (l) l.innerHTML = '<div class="card"><p class="view-sub">Variant catalogue unavailable.</p></div>'; return; }
+    const playable = VAR.list({ playableOnly: true }).length;
+    const pill = $('variantCountPill'); if (pill) pill.textContent = playable + ' playable · ' + (VAR.VARIANTS.length - playable) + ' concepts';
+    const search = $('variantSearch');
+    if (search && search.value !== variantQuery) search.value = variantQuery;
+    const sec = $('view-variants');
+    if (sec) sec.classList.toggle('mobile-detail', !!variantMobileDetail);
+    const filters = $('variantFilters');
+    if (filters) {
+      filters.innerHTML = '';
+      VAR.FILTERS.forEach((f) => {
+        const b = document.createElement('button'); b.type = 'button';
+        const n = VAR.list({ filter: f.id, query: variantQuery }).length;
+        b.className = 'chip' + (variantFilter === f.id ? ' active' : '');
+        b.textContent = f.label + ' · ' + n;
+        b.setAttribute('aria-pressed', variantFilter === f.id ? 'true' : 'false');
+        b.addEventListener('click', () => { variantFilter = f.id; snd.select(); renderVariants(); });
+        filters.appendChild(b);
+      });
+    }
+    const listEl = $('variantList');
+    if (listEl) {
+      const rows = VAR.list({ filter: variantFilter, query: variantQuery });
+      listEl.innerHTML = '';
+      if (!rows.length) {
+        listEl.innerHTML = '<div class="card"><p class="view-sub">No variants match that search. Try “flying”, “10×10”, “Turkish” or clear the filters.</p></div>';
+      }
+      rows.forEach((v) => {
+        const b = document.createElement('button'); b.type = 'button';
+        const isSel = (selectedVariantId || ruleset) === v.id;
+        const isActive = ruleset === v.id;
+        b.className = 'variant-card' + (isSel ? ' selected' : '') + (isActive ? ' active' : '') + (v.playable ? '' : ' concept');
+        b.setAttribute('data-variant', v.id);
+        b.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        const flag = v.regionCodes && v.regionCodes[0] && Flags ? Flags.flagHTML(v.regionCodes[0], 'vc-flag') : '';
+        b.innerHTML = '<span class="vc-preview">' + VAR.previewHTML(v.id, 82) + '</span>' +
+          '<span class="vc-body">' +
+            '<span class="vc-top"><strong>' + escapeHtml(v.name) + '</strong>' + (v.playable ? '' : '<em class="vc-badge concept">CONCEPT</em>') + '</span>' +
+            '<small class="vc-region">' + flag + escapeHtml(v.region) + ' · ' + v.difficulty + '</small>' +
+            '<span class="vc-facts"><i>' + v.board + '×' + v.board + '</i><i>' + v.pieces + ' pieces</i>' + (v.tags.indexOf('flying-kings') !== -1 ? '<i>Flying kings</i>' : '<i>Short kings</i>') + '</span>' +
+            '<small class="vc-sum">' + escapeHtml(v.summary) + '</small>' +
+          '</span>' +
+          (isActive ? '<span class="vc-active" aria-label="Active ruleset">ACTIVE</span>' : '');
+        b.addEventListener('click', () => { selectVariant(v.id, { previewOnly: !v.playable }); snd.select(); });
+        listEl.appendChild(b);
+      });
+    }
+    renderVariantDetail();
+  }
+  function renderVariantDetail() {
+    const box = $('variantDetail');
+    if (!box || !VAR) return;
+    const v = VAR.getVariant(selectedVariantId || ruleset);
+    const isActive = v.id === ruleset && v.playable;
+    const flag = v.regionCodes && v.regionCodes[0] && Flags ? Flags.flagHTML(v.regionCodes[0]) : '';
+    const formats = VAR.PLAY_FORMATS.map((f) => {
+      const ok = !!f.available(v);
+      return '<button type="button" class="format-btn' + (ok ? '' : ' disabled') + (f.offline && ok ? ' local-only' : '') + '" data-format="' + f.id + '"' + (ok ? '' : ' disabled aria-disabled="true"') + '>' +
+        '<span class="fb-ico">' + svgIco(f.icon, ok ? 'gold' : '') + '</span>' +
+        '<span class="fb-copy"><strong>' + escapeHtml(f.label) + '</strong><small>' + escapeHtml(f.note) + '</small></span>' +
+        (ok ? '<span class="fb-go">→</span>' : '<span class="fb-go">' + (f.id === 'public' ? 'OFFLINE' : '—') + '</span>') +
+      '</button>';
+    }).join('');
+    box.innerHTML =
+      '<button id="variantBackBtn" class="variant-back-btn" type="button">← All variants</button>' +
+      '<div class="vd-head">' +
+        '<div class="vd-preview">' + VAR.previewHTML(v.id, 148) + '</div>' +
+        '<div class="vd-info">' +
+          '<span class="vd-eyebrow">1 · RULESET' + (isActive ? ' · ARMED FOR PLAY' : '') + '</span>' +
+          '<h3>' + escapeHtml(v.name) + '</h3>' +
+          '<p class="view-sub">' + escapeHtml(v.summary) + '</p>' +
+          '<div class="vd-tags">' + flag + '<span>' + escapeHtml(v.region) + '</span><span>' + escapeHtml(v.category.toUpperCase()) + '</span>' + (v.playable ? '' : '<span class="vd-concept">CONCEPT · NOT PLAYABLE</span>') + '</div>' +
+        '</div>' +
+      '</div>' +
+      (v.note ? '<p class="vd-note">' + escapeHtml(v.note) + '</p>' : '') +
+      '<div class="vd-derived">' +
+        '<div class="vd-step"><span class="vd-num">2</span><div><strong>Board &amp; pieces — derived, not chosen</strong><small>The ruleset fixes these values. Board size and starting setup can never drift from the selected rules.</small></div></div>' +
+        '<div class="vd-facts">' +
+          '<div class="vr-tile"><small>Board</small><strong>' + v.board + '×' + v.board + '</strong></div>' +
+          '<div class="vr-tile"><small>Pieces / side</small><strong>' + v.pieces + '</strong></div>' +
+          '<div class="vr-tile"><small>Kings</small><strong>' + (v.tags.indexOf('flying-kings') !== -1 ? 'Flying' : 'Short') + '</strong></div>' +
+          '<div class="vr-tile"><small>Level</small><strong>' + escapeHtml(v.difficulty) + '</strong></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="vd-rules">' +
+        '<div class="vd-rule"><span>Men move</span><p>' + escapeHtml(v.menMove) + '</p></div>' +
+        '<div class="vd-rule"><span>Men capture</span><p>' + escapeHtml(v.menCapture) + '</p></div>' +
+        '<div class="vd-rule"><span>King</span><p>' + escapeHtml(v.king) + '</p></div>' +
+        '<div class="vd-rule"><span>Capture priority</span><p>' + escapeHtml(v.capture) + '</p></div>' +
+        '<div class="vd-rule"><span>Promotion</span><p>' + escapeHtml(v.promotion) + '</p></div>' +
+        '<div class="vd-rule"><span>Draw rule</span><p>' + escapeHtml(v.drawRule) + '</p></div>' +
+      '</div>' +
+      '<div class="vd-formats-wrap">' +
+        '<div class="vd-step"><span class="vd-num">3</span><div><strong>Choose how to play' + (v.playable ? ' ' + escapeHtml(v.shortName) : '') + '</strong><small>' + (v.playable ? 'The ruleset above stays locked for the whole match.' : 'This is a design concept and cannot be launched yet.') + '</small></div></div>' +
+        '<div class="vd-formats">' + formats + '</div>' +
+      '</div>';
+    const backBtn = $('variantBackBtn');
+    if (backBtn) backBtn.addEventListener('click', () => { variantMobileDetail = false; renderVariants(); window.scrollTo(0, 0); snd.select(); });
+    box.querySelectorAll('.format-btn').forEach((btn) => {
+      btn.addEventListener('click', () => startVariantFormat(v, btn.getAttribute('data-format')));
+    });
+  }
+  function startVariantFormat(v, fid) {
+    if (!v) return;
+    if (!v.playable) { snd.error(); showToast('Concept only — not playable yet.'); return; }
+    const fmt = VAR.PLAY_FORMATS.find((f) => f.id === fid);
+    if (!fmt || !fmt.available(v)) { snd.error(); showToast((fmt && fmt.note) || 'Not available yet.'); return; }
+    markVariantActive(v);
+    selectedVariantId = v.id;
+    if (fid === 'ai') {
+      mode = 'ai'; localCupActive = false; campaignLevelId = null; timerSec = 0; flipped = false;
+      resetBoardState(); showView('game');
+    } else if (fid === 'local') {
+      mode = 'local'; localCupActive = false; campaignLevelId = null; timerSec = 0; flipped = false;
+      resetBoardState(); showView('game');
+    } else if (fid === 'online') {
+      showView('online');
+      showToast(v.shortName + ' armed — create or join a room.');
+    } else if (fid === 'training') {
+      showView('training');
+    } else if (fid === 'daily') {
+      startPuzzle(F.getDailyPuzzleIndex());
+    } else if (fid === 'rated') {
+      showView('rank');
+      showToast(v.shortName + ' local rating selected. Global ladder needs Supabase.');
+    } else if (fid === 'tournament') {
+      F.createLocalTournament(v.id, profile.name);
+      showView('rank');
+      showToast('Offline practice cup created for ' + v.shortName + '.');
+    }
+    snd.select();
   }
 
   /* ==================== LEVELS (EASY / MEDIUM / HARD) ==================== */
@@ -349,7 +542,7 @@
   function startCampaignLevel(id) {
     const lvl = F.CAMPAIGN_LEVELS.find((l) => l.id === id); if (!lvl) return;
     mode = 'campaign'; campaignLevelId = lvl.id; level = lvl.difficulty;
-    playClass = lvl.ruleset; ruleset = lvl.ruleset === 'bloodmoon' ? 'bloodmoon' : 'classic';
+    playClass = lvl.ruleset; ruleset = E.getRuleset(lvl.ruleset).id;
     timerSec = lvl.timer || 0; flipped = false;
     resetBoardState(); showView('game'); snd.select();
   }
@@ -411,7 +604,7 @@
 
   function startLesson(i) {
     const les = F.getLessons()[i]; if (!les) return;
-    mode = 'lesson'; lessonIdx = i; ruleset = 'english'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
+    mode = 'lesson'; lessonIdx = i; ruleset = 'english'; playClass = 'classic'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
     stopTimer(); animToken++; requestId++; pendingRequest = null;
     board = new Int8Array(les.board); turn = 1; winner = 0; winReason = '';
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null;
@@ -420,7 +613,7 @@
   }
   function startVariantLesson(i) {
     const les = (F.getVariantLessons ? F.getVariantLessons() : [])[i]; if (!les) return;
-    mode = 'vlesson'; lessonIdx = i; ruleset = les.ruleset || 'brazilian'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
+    mode = 'vlesson'; lessonIdx = i; ruleset = E.getRuleset(les.ruleset || 'brazilian').id; playClass = playClassForRuleset(ruleset); timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
     stopTimer(); animToken++; requestId++; pendingRequest = null;
     board = new Int8Array(les.board); turn = les.turn || 1; winner = 0; winReason = '';
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null;
@@ -429,7 +622,7 @@
   }
   function startOpening(i) {
     const op = (F.getOpenings ? F.getOpenings() : [])[i]; if (!op) return;
-    mode = 'opening'; lessonIdx = i; ruleset = op.ruleset || 'english'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
+    mode = 'opening'; lessonIdx = i; ruleset = E.getRuleset(op.ruleset || 'english').id; playClass = playClassForRuleset(ruleset); timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
     stopTimer(); animToken++; requestId++; pendingRequest = null;
     board = E.initialBoard(ruleset); turn = 1; winner = 0; winReason = '';
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = { from: op.from, to: op.to };
@@ -439,7 +632,7 @@
   function startPuzzle(idx) {
     const allP = F.getPuzzles(); if (!allP.length) return;
     mode = 'puzzle'; puzzleIdx = (idx + allP.length) % allP.length;
-    const p = allP[puzzleIdx]; ruleset = 'english'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
+    const p = allP[puzzleIdx]; ruleset = 'english'; playClass = 'classic'; timerSec = 0; puzzleSolvedNow = false; lastCoachFeedback = null;
     stopTimer(); animToken++; requestId++; pendingRequest = null;
     board = new Int8Array(p.board); turn = 1; winner = 0; winReason = '';
     selected = null; chain = null; legalCache = []; lastMove = null; hintMove = null;
@@ -487,7 +680,7 @@
         const r = replayFlip ? (sz - 1) - vr : vr;
         const c = replayFlip ? (sz - 1) - vc : vc;
         const sq = document.createElement('div');
-        sq.className = 'mini-sq ' + (((r + c) & 1) ? 'd' : 'l');
+        sq.className = 'mini-sq ' + (rs.id === 'turkish' ? 'd' : (((r + c) & 1) ? 'd' : 'l'));
         const v = b[r * sz + c];
         if (v) {
           const pc = document.createElement('div');
@@ -521,9 +714,13 @@
     const rxn = $('rankXpNext'); if (rxn) rxn.textContent = lg.next ? ((lg.next.minXp - lg.xp) + ' XP to ' + lg.next.name) : 'Max tier reached!';
     const vrg = $('variantRatingsGrid');
     if (vrg) {
-      const rbv = profile.ratingsByVariant || { english: profile.elo || 1000, brazilian: 1000, russian: 1000, international: 1000 };
-      vrg.innerHTML = [['english', 'English 8×8'], ['brazilian', 'Brazilian 8×8'], ['russian', 'Russian 8×8'], ['international', 'Intl 10×10']]
-        .map(([k, lbl]) => '<div class="vr-tile"><small>' + lbl + '</small><strong>' + (rbv[k] || 1000) + '</strong></div>').join('');
+      if (!profile.ratingsByVariant) profile.ratingsByVariant = {};
+      const ratedIds = F.RATED_VARIANTS || ['english'];
+      vrg.innerHTML = ratedIds.map((k) => {
+        const v = VAR ? VAR.getVariant(k) : null;
+        const lbl = v ? (v.shortName + ' ' + v.board + '×' + v.board) : k;
+        return '<div class="vr-tile' + (k === ruleset ? ' current' : '') + '"><small>' + escapeHtml(lbl) + '</small><strong>' + (profile.ratingsByVariant[k] || 1000) + '</strong></div>';
+      }).join('');
     }
     const cupBox = $('localCupBox');
     if (cupBox && F.loadLocalTournament) {
@@ -541,7 +738,8 @@
         }).join('') + '</div><button id="playCupRoundBtn" class="btn-primary sm" type="button">Play Round ' + (t.round + 1) + '</button>';
         $('playCupRoundBtn').addEventListener('click', () => {
           const op = t.opponents[t.round];
-          mode = 'ai'; localCupActive = true; campaignLevelId = null; level = op.level; ruleset = t.ruleset || 'english'; timerSec = 0; flipped = false;
+          mode = 'ai'; localCupActive = true; campaignLevelId = null; level = op.level; ruleset = E.getRuleset(t.ruleset || 'english').id;
+          playClass = playClassForRuleset(ruleset); timerSec = 0; flipped = false;
           resetBoardState(); showView('game');
         });
       }
@@ -627,9 +825,75 @@
     renderHome();
   }
 
+  /* ==================== COUNTRY / REGION (STAGE 5) ==================== */
+  function countryOptionsHTML() {
+    const list = (Flags ? Flags.COUNTRIES.slice() : []).sort((a, b) => a.name.localeCompare(b.name));
+    return '<option value="">Prefer not to say</option>' + list.map((c) => '<option value="' + c.code + '">' + escapeHtml(c.name) + '</option>').join('');
+  }
+  function syncCountryUI() {
+    if (!Flags) return;
+    const sel = $('countrySelect'); if (!sel) return;
+    if (!sel.options.length) sel.innerHTML = countryOptionsHTML();
+    const code = Flags.normalize(profile.countryCode);
+    profile.countryCode = code;
+    sel.value = code;
+    const prev = $('countryFlagPreview');
+    if (prev) prev.innerHTML = Flags.flagHTML(code);
+  }
+  function initCountrySelector() {
+    if (!Flags) return;
+    syncCountryUI();
+    const sel = $('countrySelect'); if (!sel) return;
+    sel.addEventListener('change', () => {
+      profile.countryCode = Flags.normalize(sel.value);
+      F.saveProfile(profile);
+      syncCountryUI();
+      snd.select();
+      showToast(profile.countryCode ? 'Region set to ' + Flags.nameOf(profile.countryCode) + ' (stored locally).' : 'Region hidden — “Prefer not to say”.');
+    });
+  }
+
+  /* ==================== CINEMATIC TITLE SEQUENCE & MATCH CARD ==================== */
+  function showCinemaIntro(auto) {
+    const el = $('cinemaIntro'); if (!el) return;
+    el.hidden = false;
+    el.classList.remove('play'); void el.offsetWidth; el.classList.add('play');
+    if (auto) { try { snd.intro(); } catch (_) {} }
+    if (hero3d) hero3d.pause();
+    const btn = $('cinemaEnterBtn'); if (btn && !auto) btn.focus({ preventScroll: true });
+  }
+  function hideCinemaIntro() {
+    const el = $('cinemaIntro'); if (!el || el.hidden) return;
+    el.hidden = true; el.classList.remove('play');
+    try { localStorage.setItem(CINEMA_KEY, '1'); } catch (_) {}
+    if (activeView === 'home' && hero3d) hero3d.resume();
+    if (!profile.tourDone) setTimeout(() => { if ($('cinemaIntro').hidden) { tourIdx = 0; showTour(); } }, 420);
+  }
+  function maybeAutoCinema() {
+    let seen = false;
+    try { seen = localStorage.getItem(CINEMA_KEY) === '1'; } catch (_) {}
+    if (!seen && !profile.reducedMotion) { setTimeout(() => showCinemaIntro(true), 420); return; }
+    if (!profile.tourDone) setTimeout(() => { tourIdx = 0; showTour(); }, 420);
+  }
+  let matchCinemaHide = null;
+  function playMatchCinema() {
+    const el = $('matchCinema'); if (!el || profile.reducedMotion) return;
+    const isDrill = mode === 'puzzle' || mode === 'lesson' || mode === 'vlesson' || mode === 'opening';
+    if (isDrill) return;
+    const rs = E.getRuleset(ruleset);
+    const kicker = mode === 'campaign' ? ('CAMPAIGN · LEVEL ' + campaignLevelId) : (mode === 'online' ? 'ONLINE DUEL' : (mode === 'local' ? 'LOCAL · PASS & PLAY' : 'EXHIBITION MATCH'));
+    $('mcKicker').textContent = kicker;
+    $('mcTitle').textContent = mode === 'online' ? ('YOU vs ' + (oppName || 'OPPONENT').toUpperCase()) : 'CRIMSON vs IVORY';
+    $('mcSub').textContent = rs.name + ' · ' + rs.size + '×' + rs.size + (timerSec ? ' · ' + timerSec + 's' : '');
+    el.hidden = false; el.classList.remove('play'); void el.offsetWidth; el.classList.add('play');
+    clearTimeout(matchCinemaHide);
+    matchCinemaHide = setTimeout(() => { el.hidden = true; el.classList.remove('play'); }, 1300);
+  }
+
   /* ==================== SETTINGS ==================== */
   function renderSettings() {
     applyAppearance();
+    syncCountryUI();
     $('settingsStarsHint').textContent = F.totalStars(profile) + ' ★';
     $('accountNameLabel').textContent = currentUser ? (profile.name || 'Signed in') : 'Guest Player';
     $('accountEmailLabel').textContent = currentUser ? ('Synced · ' + (currentUser.email || '')) : 'Sign in to sync stats & get updates on Web and APK.';
@@ -694,7 +958,7 @@
 
   const TOUR = [
     { img: 'assets/brand_logo.png', title: 'Welcome to Bloodline Checker', body: 'A cinematic crimson & gold checkers game by ICON Studios — built for sharp strategy, console-grade clarity, and live online duels.' },
-    { iconId: 'bloodmoon', title: 'Classic, Blood Moon & Blitz', body: 'Pick your Play Class right on the Home screen. Switch Dark or Light Mode anytime with the sun/moon button!' },
+    { iconId: 'bloodmoon', title: '11 World Rulesets, One Table', body: 'Open World Variants to pick a ruleset — board size and starting setup follow automatically — then choose Play vs AI, Local 2P, Online, Training or the Practice Cup. English, Brazilian, Russian, International, Italian, Portuguese, Turkish, Thai, Frisian, Giveaway, Blood Moon and Blitz.' },
     { iconId: 'train', title: 'Training & 120 Verified Puzzles', body: 'Learn the ropes in 6 guided lessons, then sharpen your tactics across 40 Easy, 40 Medium, and 40 Hard puzzles.' },
     { iconId: 'hint', title: 'Earned Hints & Cloud Sync', body: 'You start with 3 Hint Tokens & 120 Coins. Earn more daily or from stars. Sign in with Supabase to save progress across Web & APK!' },
   ];
@@ -732,7 +996,7 @@
     const wrapEl = boardEl.closest('.board-wrap');
     if (wrapEl) wrapEl.style.setProperty('--bsz', String(sz));
     for (let vr = 0; vr < sz; vr++) for (let vc = 0; vc < sz; vc++) {
-      const r = viewRow(vr), c = viewCol(vc), i = r * sz + c, dark = ((r + c) & 1) === 1;
+      const r = viewRow(vr), c = viewCol(vc), i = r * sz + c, dark = ruleset === 'turkish' ? true : (((r + c) & 1) === 1);
       const sq = document.createElement('div'); sq.className = 'square ' + (dark ? 'dark playable' : 'light');
       if (dark && ruleset === 'bloodmoon' && ALTARS.indexOf(i) !== -1 && mode !== 'puzzle' && mode !== 'lesson' && mode !== 'vlesson' && mode !== 'opening') sq.classList.add('altar');
       sq.dataset.square = String(i);
@@ -1339,8 +1603,15 @@
   function renderOnlineUI() {
     const sw = $('onlineClassSwitch'); sw.innerHTML = '';
     F.PLAY_CLASSES.forEach((c) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = playClass === c.id ? 'active' : ''; b.textContent = c.name;
-      b.addEventListener('click', () => { playClass = c.id; ruleset = rulesetForClass(c.id); timerSec = c.timer || 0; renderOnlineUI(); });
+      const rs = rulesetForClass(c.id);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (playClass === c.id ? ' active' : '');
+      b.textContent = c.name + ' · ' + E.getRuleset(rs).size + '×' + E.getRuleset(rs).size;
+      b.title = c.desc;
+      b.addEventListener('click', () => {
+        playClass = c.id; ruleset = rs; timerSec = c.timer || 0;
+        profile.playClass = playClass; profile.ruleset = ruleset; F.saveProfile(profile);
+        snd.select(); renderOnlineUI();
+      });
       sw.appendChild(b);
     });
     const s = netState.state;
@@ -1421,11 +1692,11 @@
     board = nextBoard; turn = nextTurn; winner = s.winner || 0; winReason = s.winReason || ''; winnerDismissed = false;
     lastMove = s.lastMove || null; history = Array.isArray(s.history) ? s.history : []; capturedByRed = Array.isArray(s.capturedByRed) ? s.capturedByRed : []; capturedByIvory = Array.isArray(s.capturedByIvory) ? s.capturedByIvory : [];
     blood = s.blood || { red: 0, ivory: 0 }; shields = s.shields || { red: -1, ivory: -1 };
+    if (typeof s.timerSec === 'number') timerSec = s.timerSec;
     if (s.ruleset) {
       ruleset = E.getRuleset(s.ruleset).id;
-      playClass = ruleset === 'bloodmoon' ? 'bloodmoon' : (s.timerSec > 0 ? 'blitz' : (ruleset === 'english' ? 'classic' : ruleset));
+      playClass = (ruleset === 'english' && timerSec > 0) ? 'blitz' : playClassForRuleset(ruleset);
     }
-    if (typeof s.timerSec === 'number') timerSec = s.timerSec;
     if (typeof s.hostSide === 'number' && netState.role === 'guest') { mySide = E.opponent(s.hostSide); flipped = mySide === IVORY; }
     quietHalfMoves = s.quietHalfMoves || 0; resetRepetition(); buildBoardDOM(); rebuildPieces();
     startTimer(typeof s.remainingSec === 'number' && s.remainingSec > 0 ? s.remainingSec : undefined);
@@ -1600,6 +1871,8 @@
     resetRepetition(); buildBoardDOM(); rebuildPieces(); startTimer(); renderGame();
     boardFrame.classList.remove('intro-anim'); void boardFrame.offsetWidth; boardFrame.classList.add('intro-anim');
     setTimeout(() => boardFrame.classList.remove('intro-anim'), 650);
+    pendingMatchCinema = true;
+    setTimeout(() => { if (pendingMatchCinema && activeView === 'game') { pendingMatchCinema = false; playMatchCinema(); } }, 90);
     if (activeView === 'game') {
       snd.intro();
       if (scene3d && isBoard3DActive()) scene3d.playIntro();
@@ -1620,8 +1893,11 @@
   $('claimDailyBtn').addEventListener('click', () => { const r = F.claimDaily(profile); if (r) { snd.achieve(); showToast('Day ' + r.day + ': +' + r.coins + ' 🪙 +' + r.hints + ' 💡!'); syncCurrency(); openRewards(); } });
   $('buyHintBtn').addEventListener('click', () => { if (!F.buyHintToken(profile)) { snd.error(); showToast('Need 50 coins!'); return; } snd.select(); showToast('+1 Hint Token!'); syncCurrency(); openRewards(); });
 
+  $('openVariantsBtn').addEventListener('click', () => { snd.select(); showView('variants'); });
+  if ($('levelsVariantsBtn')) $('levelsVariantsBtn').addEventListener('click', (e) => { e.stopPropagation(); snd.select(); showView('variants'); });
+  if ($('variantSearch')) $('variantSearch').addEventListener('input', (e) => { variantQuery = e.target.value; renderVariants(); });
   $('homeOnlineBtn').addEventListener('click', () => { snd.select(); showView('online'); });
-  $('homePlayBtn').addEventListener('click', () => { snd.select(); showView('levels'); });
+  $('homePlayBtn').addEventListener('click', () => { snd.select(); showView('variants'); });
   $('tileTrainingBtn').addEventListener('click', () => { snd.select(); showView('training'); });
   $('tileLevelsBtn').addEventListener('click', () => { snd.select(); showView('levels'); });
   $('tileReplayBtn').addEventListener('click', () => { snd.select(); showView('replay'); });
@@ -1932,6 +2208,9 @@
   $('toggleMusic').addEventListener('change', (e) => { profile.musicOn = e.target.checked; F.saveProfile(profile); updateMusic(); });
   $('toggleHaptics').addEventListener('change', (e) => { profile.hapticsOn = e.target.checked; F.saveProfile(profile); });
   $('toggleEvalBar').addEventListener('change', (e) => { profile.evalBarOn = e.target.checked; F.saveProfile(profile); });
+  $('cinemaEnterBtn').addEventListener('click', hideCinemaIntro);
+  $('cinemaSkipBtn').addEventListener('click', hideCinemaIntro);
+  if ($('replayCinemaBtn')) $('replayCinemaBtn').addEventListener('click', () => { snd.select(); showCinemaIntro(false); });
   $('replayTourBtn').addEventListener('click', () => { tourIdx = 0; showTour(); });
   $('openRulesBtn').addEventListener('click', () => { $('rulesModal').hidden = false; });
   $('closeRulesBtn').addEventListener('click', () => { $('rulesModal').hidden = true; });
@@ -1971,6 +2250,8 @@
       top.hidden = true;
       return 'handled';
     }
+    const cinema = $('cinemaIntro');
+    if (cinema && !cinema.hidden) { hideCinemaIntro(); return 'handled'; }
     if (activeView === 'game') {
       $('gameBackBtn').click();
       return 'handled';
@@ -1985,8 +2266,9 @@
   window.bloodlineOnResume = function () { if (activeView === 'home' && hero3d) hero3d.resume(); if (activeView === 'game' && scene3d && isBoard3DActive()) scene3d.resume(); };
 
   // Startup
+  initCountrySelector();
   initSupabase();
   const urlRoom = Online ? Online.getRoomFromLocation() : '';
   if (urlRoom && net) { showView('online'); $('roomCodeInput').value = urlRoom; net.joinRoom(urlRoom); }
-  else { showView('home'); if (!profile.tourDone) setTimeout(() => { tourIdx = 0; showTour(); }, 400); }
+  else { showView('home'); maybeAutoCinema(); }
 })();

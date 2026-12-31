@@ -8,13 +8,22 @@
   const TOURNEY_KEY = 'bloodline-local-tourney-v7';
 
   const PLAY_CLASSES = [
-    { id: 'classic',       name: 'Classic',       icon: '♟', desc: 'English 8×8 · Short kings', timer: 0, ruleset: 'english' },
+    { id: 'classic',       name: 'English',       icon: '♟', desc: '8×8 · Short kings', timer: 0, ruleset: 'english' },
     { id: 'brazilian',     name: 'Brazilian',     icon: '🇧🇷', desc: '8×8 · Flying kings · Max cap', timer: 0, ruleset: 'brazilian' },
     { id: 'russian',       name: 'Russian',       icon: '🇷🇺', desc: '8×8 · Mid-chain crown', timer: 0, ruleset: 'russian' },
     { id: 'international', name: 'Intl 10×10',    icon: '🌐', desc: '10×10 · 20 pieces · Flying king', timer: 0, ruleset: 'international' },
+    { id: 'italian',       name: 'Italian',       icon: '🇮🇹', desc: '8×8 · Short kings · Men can’t take kings', timer: 0, ruleset: 'italian' },
+    { id: 'portuguese',    name: 'Portuguese',    icon: '🇵🇹', desc: '8×8 · Flying kings · Max, then kings', timer: 0, ruleset: 'portuguese' },
+    { id: 'turkish',       name: 'Turkish',       icon: '🇹🇷', desc: '8×8 all squares · 16 pieces · Orthogonal', timer: 0, ruleset: 'turkish' },
+    { id: 'thai',          name: 'Thai',          icon: '🇹🇭', desc: '8×8 · 8 pieces · King halts behind victim', timer: 0, ruleset: 'thai' },
+    { id: 'frisian',       name: 'Frisian',       icon: '🇳🇱', desc: '10×10 · 8-way captures · Value priority', timer: 0, ruleset: 'frisian' },
+    { id: 'giveaway',      name: 'Giveaway',      icon: '↺', desc: '8×8 · Russian moves · Lose all to win', timer: 0, ruleset: 'giveaway' },
     { id: 'bloodmoon',     name: 'Blood Moon',    icon: '◐', desc: 'Altars · Shield & Eclipse', timer: 0, ruleset: 'bloodmoon' },
-    { id: 'blitz',         name: 'Blitz',         icon: '⚡', desc: 'Fast 45s clock', timer: 45, ruleset: 'english' },
+    { id: 'blitz',         name: 'Blitz',         icon: '⚡', desc: 'English · Fast 45s clock', timer: 45, ruleset: 'english' },
   ];
+
+  const RATED_VARIANTS = ['english', 'brazilian', 'russian', 'international', 'italian', 'portuguese', 'turkish', 'thai', 'frisian', 'giveaway', 'bloodmoon'];
+  const DEFAULT_RATINGS = RATED_VARIANTS.reduce((o, id) => { o[id] = 1000; return o; }, {});
 
   const AI_TIERS = [
     { id: 'beginner',     name: 'Beginner',     rating: 650,  desc: 'Warm-up & learning' },
@@ -158,7 +167,8 @@
       hapticsOn: true,
       tourDone: false,
       elo: 1000,
-      ratingsByVariant: { english: 1000, brazilian: 1000, russian: 1000, international: 1000 },
+      ratingsByVariant: Object.assign({}, DEFAULT_RATINGS),
+      countryCode: '',
       xp: 0,
       coins: 120,
       hints: 3,
@@ -185,8 +195,12 @@
         const p = Object.assign(defaultProfile(), parsed);
         // Safe v5 -> v7 migration: seed variant ratings & free starter items without losing progress
         if (!parsed.ratingsByVariant || typeof parsed.ratingsByVariant !== 'object') {
-          p.ratingsByVariant = { english: p.elo || 1000, brazilian: 1000, russian: 1000, international: 1000 };
+          p.ratingsByVariant = Object.assign({}, DEFAULT_RATINGS, { english: p.elo || 1000 });
+        } else {
+          // Seed any newly added variants without losing existing ratings
+          RATED_VARIANTS.forEach((id) => { if (typeof p.ratingsByVariant[id] !== 'number') p.ratingsByVariant[id] = id === 'english' ? (p.elo || 1000) : 1000; });
         }
+        if (typeof p.countryCode !== 'string') p.countryCode = '';
         if (p.unlockedSkins.indexOf('minimal-mono') === -1) p.unlockedSkins.push('minimal-mono');
         if (p.unlockedPieces.indexOf('ceramic') === -1) p.unlockedPieces.push('ceramic');
         if (typeof p.xp !== 'number') p.xp = (p.wins * 45) + (p.solvedPuzzles.length * 15) + (p.doneLessons.length * 25);
@@ -251,9 +265,9 @@
 
   function recordMatchResult(profile, opts) {
     const newly = [];
-    const rsId = (opts.ruleset && ['english', 'brazilian', 'russian', 'international'].indexOf(opts.ruleset) !== -1)
-      ? opts.ruleset : 'english';
-    if (!profile.ratingsByVariant) profile.ratingsByVariant = { english: profile.elo || 1000, brazilian: 1000, russian: 1000, international: 1000 };
+    const rsId = (opts.ruleset && RATED_VARIANTS.indexOf(opts.ruleset) !== -1) ? opts.ruleset : 'english';
+    if (!profile.ratingsByVariant) profile.ratingsByVariant = Object.assign({}, DEFAULT_RATINGS, { english: profile.elo || 1000 });
+    RATED_VARIANTS.forEach((id) => { if (typeof profile.ratingsByVariant[id] !== 'number') profile.ratingsByVariant[id] = 1000; });
     const oldElo = profile.ratingsByVariant[rsId] || profile.elo || 1000;
     const oppElo = (opts.mode === 'ai' || opts.mode === 'campaign') ? (BOT_RATING[opts.level] || 1150) : oldElo;
     if (opts.mode !== 'local' && opts.mode !== 'puzzle') {
@@ -415,7 +429,7 @@
   }
 
   const api = {
-    PLAY_CLASSES, AI_TIERS, BOARD_SKINS, PIECE_STYLES, LEAGUE_TIERS, CAMPAIGN_LEVELS, DAILY_REWARDS,
+    PLAY_CLASSES, RATED_VARIANTS, AI_TIERS, BOARD_SKINS, PIECE_STYLES, LEAGUE_TIERS, CAMPAIGN_LEVELS, DAILY_REWARDS,
     HINT_COST_COINS, ACHIEVEMENTS, EMOTES, BOT_RATING,
     getPuzzles, getLessons, getVariantLessons, getOpenings, getVariantPuzzles, getDailyPuzzleIndex,
     leagueForXp, levelForXp,

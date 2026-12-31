@@ -1,14 +1,18 @@
 {
   "name": "Bloodline Checker",
   "short_name": "Bloodline",
-  "description": "Bloodline Checker — English Draughts with Blood Moon power-ups, 120 verified puzzles, smart AI, and free peer-to-peer online multiplayer.",
+  "description": "Bloodline Checker — cinematic tabletop draughts with 11 world rulesets, Blood Moon powers, 120 verified puzzles, offline coaching and private peer-to-peer multiplayer.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#090305",
   "theme_color": "#090305",
-  "categories": ["games", "board", "strategy"],
+  "categories": [
+    "games",
+    "board",
+    "strategy"
+  ],
   "icons": [
     {
       "src": "icons/icon-192.png",
@@ -40,19 +44,35 @@
       "name": "Play vs AI",
       "short_name": "vs AI",
       "url": "./index.html?mode=ai",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Daily Puzzle",
       "short_name": "Puzzles",
       "url": "./index.html?mode=puzzle",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Play Online",
       "short_name": "Online",
       "url": "./index.html?mode=online",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
-  ]
+  ],
+  "version": "7.1.0"
 }
